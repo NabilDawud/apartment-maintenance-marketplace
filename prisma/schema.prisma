@@ -12,41 +12,42 @@ datasource db {
 // -----------------------------------------------------------------------------
 
 model User {
-  id            String    @id @default(cuid())
+  id            String   @id @default(cuid())
   name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
+  email         String   @unique
+  emailVerified Boolean  @default(false)
   image         String?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
-  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
   // Custom business fields
-  role          Role?     // Should not be set to SUPER_ADMIN on public signup
-  locale        String    @default("ar")
-  isActive      Boolean   @default(true)
+  role     Role? // Should not be set to SUPER_ADMIN on public signup
+  locale   String  @default("ar")
+  isActive Boolean @default(true)
 
   // Better Auth Relations
-  sessions      Session[]
-  accounts      Account[]
-  
+  sessions Session[]
+  accounts Account[]
+
   // Application Relations
-  workerProfile WorkerProfile?
-  buildings     Building[]
-  ownedUnits    Unit[]
-  memberships   MembershipRequest[] @relation("Applicant")
+  workerProfile      WorkerProfile?
+  buildings          Building[]
+  ownedUnits         Unit[]
+  memberships        MembershipRequest[] @relation("Applicant")
   decidedMemberships MembershipRequest[] @relation("Decider")
-  tenancies     Tenancy[]           @relation("Tenant")
-  endedTenancies Tenancy[]          @relation("Ender")
-  
+  tenancies          Tenancy[]           @relation("Tenant")
+  endedTenancies     Tenancy[]           @relation("Ender")
+
   createdRequests MaintenanceRequest[] @relation("Creator")
   tenantRequests  MaintenanceRequest[] @relation("Tenant")
-  
-  comments      Comment[]
-  attachments   Attachment[]
-  ownerFeedbacks OwnerFeedback[]
-  offerMessages OfferMessage[]
-  unitOwnershipRequests UnitOwnershipRequest[] @relation("OwnershipApplicant")
+
+  comments                 Comment[]
+  attachments              Attachment[]
+  ownerFeedbacks           OwnerFeedback[]
+  offerMessages            OfferMessage[]
+  unitOwnershipRequests    UnitOwnershipRequest[] @relation("OwnershipApplicant")
   decidedOwnershipRequests UnitOwnershipRequest[] @relation("OwnershipDecider")
+  auditEvents              AuditEvent[]
 }
 
 model Session {
@@ -59,6 +60,8 @@ model Session {
   userAgent String?
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Account {
@@ -76,6 +79,8 @@ model Account {
   password              String?
   createdAt             DateTime  @default(now())
   updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
 }
 
 model Verification {
@@ -85,6 +90,16 @@ model Verification {
   expiresAt  DateTime
   createdAt  DateTime? @default(now())
   updatedAt  DateTime? @updatedAt
+
+  @@index([identifier])
+}
+
+// Login attempts are counted here so the limit also holds across server instances.
+model RateLimit {
+  id          String @id @default(cuid())
+  key         String @unique
+  count       Int
+  lastRequest BigInt
 }
 
 enum Role {
@@ -99,52 +114,54 @@ enum Role {
 // -----------------------------------------------------------------------------
 
 model ServiceCategory {
-  id            String   @id @default(cuid())
-  code          String   @unique
-  nameAr        String
-  nameEn        String
-  isActive      Boolean  @default(true)
-  displayOrder  Int      @default(0)
-  
+  id           String  @id @default(cuid())
+  code         String  @unique
+  nameAr       String
+  nameEn       String
+  isActive     Boolean @default(true)
+  displayOrder Int     @default(0)
+
   workerCategories WorkerCategory[]
   adminEvaluations AdminEvaluation[]
   requests         MaintenanceRequest[]
 }
 
 model ServiceArea {
-  id            String   @id @default(cuid())
-  code          String   @unique
-  nameAr        String
-  nameEn        String
-  isActive      Boolean  @default(true)
-  
-  workerAreas   WorkerServiceArea[]
+  id       String  @id @default(cuid())
+  code     String  @unique
+  nameAr   String
+  nameEn   String
+  isActive Boolean @default(true)
+
+  workerAreas WorkerServiceArea[]
 }
 
 model WorkerProfile {
-  id                  String   @id
-  user                User     @relation(fields: [id], references: [id], onDelete: Cascade)
-  bio                 String?
-  status              ProfileStatus @default(DRAFT)
-  currentRevision     Int      @default(1)
-  submittedRevision   Int?
-  approvedRevision    Int?
-  
-  submittedAt         DateTime?
-  decisionTime        DateTime?
-  decisionReason      String?
-  reviewedById        String?
-  
-  categories          WorkerCategory[]
-  serviceAreas        WorkerServiceArea[]
-  evaluations         AdminEvaluation[]
-  submissions         WorkerSubmission[]
-  evidence            WorkerEvidence[]
-  invitations         TenderInvitation[]
-  offers              Offer[]
-  workOrders          WorkOrder[]
+  id                String        @id
+  user              User          @relation(fields: [id], references: [id], onDelete: Cascade)
+  bio               String?
+  status            ProfileStatus @default(DRAFT)
+  currentRevision   Int           @default(1)
+  submittedRevision Int?
+  approvedRevision  Int?
+
+  submittedAt    DateTime?
+  decisionTime   DateTime?
+  decisionReason String?
+  reviewedById   String?
+
+  categories      WorkerCategory[]
+  serviceAreas    WorkerServiceArea[]
+  evaluations     AdminEvaluation[]
+  submissions     WorkerSubmission[]
+  evidence        WorkerEvidence[]
+  invitations     TenderInvitation[]
+  offers          Offer[]
+  workOrders      WorkOrder[]
   tenantFeedbacks TenantFeedback[]
   ownerFeedbacks  OwnerFeedback[]
+
+  @@index([status, submittedAt])
 }
 
 enum ProfileStatus {
@@ -157,63 +174,67 @@ enum ProfileStatus {
 }
 
 model WorkerCategory {
-  id               String          @id @default(cuid())
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  categoryId       String
-  category         ServiceCategory @relation(fields: [categoryId], references: [id])
+  id                String          @id @default(cuid())
+  workerId          String
+  worker            WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  categoryId        String
+  category          ServiceCategory @relation(fields: [categoryId], references: [id])
   yearsOfExperience Int
-  
+
   @@unique([workerId, categoryId])
+  @@index([categoryId])
 }
 
 model WorkerServiceArea {
-  id               String          @id @default(cuid())
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  areaId           String
-  area             ServiceArea     @relation(fields: [areaId], references: [id])
-  
+  id       String        @id @default(cuid())
+  workerId String
+  worker   WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  areaId   String
+  area     ServiceArea   @relation(fields: [areaId], references: [id])
+
   @@unique([workerId, areaId])
+  @@index([areaId])
 }
 
 model AdminEvaluation {
-  id               String          @id @default(cuid())
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  revision         Int
-  categoryId       String
-  category         ServiceCategory @relation(fields: [categoryId], references: [id])
-  adminId          String
-  score            Int             // 1-5
-  publicSummary    String
-  privateNotes     String?
-  evaluatedAt      DateTime        @default(now())
+  id            String          @id @default(cuid())
+  workerId      String
+  worker        WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  revision      Int
+  categoryId    String
+  category      ServiceCategory @relation(fields: [categoryId], references: [id])
+  adminId       String
+  score         Int // 1-5
+  publicSummary String
+  privateNotes  String?
+  evaluatedAt   DateTime        @default(now())
 
   @@unique([workerId, revision, categoryId])
 }
 
 model WorkerSubmission {
-  id               String          @id @default(cuid())
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  revision         Int
-  snapshotData     Json            // Immutable snapshot of profile/categories/areas/evidence
-  status           ProfileStatus
-  reviewResult     String?
-  createdAt        DateTime        @default(now())
+  id           String        @id @default(cuid())
+  workerId     String
+  worker       WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  revision     Int
+  snapshotData Json // Immutable snapshot of profile/categories/areas/evidence
+  status       ProfileStatus
+  reviewResult String?
+  createdAt    DateTime      @default(now())
+
+  @@index([workerId, revision])
 }
 
 model WorkerEvidence {
-  id               String          @id @default(cuid())
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  attachmentId     String          @unique
-  attachment       Attachment      @relation(fields: [attachmentId], references: [id])
-  kind             EvidenceKind
-  caption          String?
+  id                 String        @id @default(cuid())
+  workerId           String
+  worker             WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  attachmentId       String        @unique
+  attachment         Attachment    @relation(fields: [attachmentId], references: [id])
+  kind               EvidenceKind
+  caption            String?
   publicationConsent Boolean       @default(false)
-  adminApproved    Boolean         @default(false)
+  adminApproved      Boolean       @default(false)
 }
 
 enum EvidenceKind {
@@ -222,37 +243,40 @@ enum EvidenceKind {
 }
 
 model Building {
-  id               String          @id @default(cuid())
-  ownerId          String
-  owner            User            @relation(fields: [ownerId], references: [id])
-  name             String
-  address          String
-  area             String
-  joinCode         String          @unique
-  canManageUnitRequests Boolean    @default(false)
-  archivedAt       DateTime?
-  
-  units            Unit[]
+  id                    String    @id @default(cuid())
+  ownerId               String
+  owner                 User      @relation(fields: [ownerId], references: [id])
+  name                  String
+  address               String
+  area                  String
+  joinCode              String    @unique
+  canManageUnitRequests Boolean   @default(false)
+  archivedAt            DateTime?
+
+  units Unit[]
+
+  @@index([ownerId])
 }
 
 model Unit {
-  id               String          @id @default(cuid())
-  buildingId       String
-  building         Building        @relation(fields: [buildingId], references: [id])
-  ownerId          String          // Denormalized for convenience
-  owner            User            @relation(fields: [ownerId], references: [id])
-  label            String
-  joinCode         String          @unique
-  type             UnitType
-  floor            String?
-  archivedAt       DateTime?
+  id         String    @id @default(cuid())
+  buildingId String
+  building   Building  @relation(fields: [buildingId], references: [id])
+  ownerId    String // Denormalized for convenience
+  owner      User      @relation(fields: [ownerId], references: [id])
+  label      String
+  joinCode   String    @unique
+  type       UnitType
+  floor      String?
+  archivedAt DateTime?
 
-  memberships      MembershipRequest[]
+  memberships       MembershipRequest[]
   ownershipRequests UnitOwnershipRequest[]
-  tenancies        Tenancy[]
-  requests         MaintenanceRequest[]
+  tenancies         Tenancy[]
+  requests          MaintenanceRequest[]
 
   @@unique([buildingId, label])
+  @@index([ownerId])
 }
 
 enum UnitType {
@@ -261,36 +285,42 @@ enum UnitType {
 }
 
 model MembershipRequest {
-  id               String          @id @default(cuid())
-  tenantId         String
-  tenant           User            @relation("Applicant", fields: [tenantId], references: [id])
-  unitId           String
-  unit             Unit            @relation(fields: [unitId], references: [id])
-  state            MembershipState @default(PENDING)
-  submittedAt      DateTime        @default(now())
-  
-  decidedById      String?
-  decider          User?           @relation("Decider", fields: [decidedById], references: [id])
-  decisionReason   String?
-  decisionTime     DateTime?
+  id          String          @id @default(cuid())
+  tenantId    String
+  tenant      User            @relation("Applicant", fields: [tenantId], references: [id])
+  unitId      String
+  unit        Unit            @relation(fields: [unitId], references: [id])
+  state       MembershipState @default(PENDING)
+  submittedAt DateTime        @default(now())
 
-  tenancies        Tenancy[]
+  decidedById    String?
+  decider        User?     @relation("Decider", fields: [decidedById], references: [id])
+  decisionReason String?
+  decisionTime   DateTime?
+
+  tenancies Tenancy[]
+
+  // One pending request per person and unit: partial unique index, see prisma/migrations.
+  @@index([tenantId, submittedAt])
+  @@index([unitId, state])
 }
 
 model UnitOwnershipRequest {
-  id            String          @id @default(cuid())
-  applicantId   String
-  applicant     User            @relation("OwnershipApplicant", fields: [applicantId], references: [id])
-  unitId        String
-  unit          Unit            @relation(fields: [unitId], references: [id])
-  state         MembershipState @default(PENDING)
-  submittedAt   DateTime        @default(now())
-  decidedById   String?
-  decider       User?           @relation("OwnershipDecider", fields: [decidedById], references: [id])
+  id             String          @id @default(cuid())
+  applicantId    String
+  applicant      User            @relation("OwnershipApplicant", fields: [applicantId], references: [id])
+  unitId         String
+  unit           Unit            @relation(fields: [unitId], references: [id])
+  state          MembershipState @default(PENDING)
+  submittedAt    DateTime        @default(now())
+  decidedById    String?
+  decider        User?           @relation("OwnershipDecider", fields: [decidedById], references: [id])
   decisionReason String?
-  decisionTime  DateTime?
+  decisionTime   DateTime?
 
-  @@unique([applicantId, unitId, state])
+  // One pending request per person and unit: partial unique index, see prisma/migrations.
+  @@index([applicantId, submittedAt])
+  @@index([unitId, state])
 }
 
 enum MembershipState {
@@ -301,52 +331,60 @@ enum MembershipState {
 }
 
 model Tenancy {
-  id               String          @id @default(cuid())
-  tenantId         String
-  tenant           User            @relation("Tenant", fields: [tenantId], references: [id])
-  unitId           String
-  unit             Unit            @relation(fields: [unitId], references: [id])
-  membershipReqId  String?
-  membershipReq    MembershipRequest? @relation(fields: [membershipReqId], references: [id])
-  startedAt        DateTime        @default(now())
-  
-  endedAt          DateTime?
-  endedById        String?
-  ender            User?           @relation("Ender", fields: [endedById], references: [id])
-  endReason        String?
+  id              String             @id @default(cuid())
+  tenantId        String
+  tenant          User               @relation("Tenant", fields: [tenantId], references: [id])
+  unitId          String
+  unit            Unit               @relation(fields: [unitId], references: [id])
+  membershipReqId String?
+  membershipReq   MembershipRequest? @relation(fields: [membershipReqId], references: [id])
+  startedAt       DateTime           @default(now())
 
-  requests         MaintenanceRequest[]
+  endedAt   DateTime?
+  endedById String?
+  ender     User?     @relation("Ender", fields: [endedById], references: [id])
+  endReason String?
+
+  requests MaintenanceRequest[]
+
+  // One active tenancy per person and unit: partial unique index, see prisma/migrations.
+  @@index([tenantId, endedAt])
+  @@index([unitId, endedAt])
 }
 
 model MaintenanceRequest {
-  id               String          @id @default(cuid())
-  unitId           String
-  unit             Unit            @relation(fields: [unitId], references: [id])
-  tenancyId        String
-  tenancy          Tenancy         @relation(fields: [tenancyId], references: [id])
-  tenantId         String
-  tenant           User            @relation("Tenant", fields: [tenantId], references: [id])
-  createdById      String
-  creator          User            @relation("Creator", fields: [createdById], references: [id])
-  
-  categoryId       String
-  category         ServiceCategory @relation(fields: [categoryId], references: [id])
-  
-  title            String
-  description      String
-  urgency          Urgency         @default(NORMAL)
-  desiredDate      DateTime?
-  
-  status           RequestStatus   @default(SUBMITTED)
-  version          Int             @default(1)
-  relatedRequestId String?
-  
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
+  id          String  @id @default(cuid())
+  unitId      String
+  unit        Unit    @relation(fields: [unitId], references: [id])
+  tenancyId   String
+  tenancy     Tenancy @relation(fields: [tenancyId], references: [id])
+  tenantId    String
+  tenant      User    @relation("Tenant", fields: [tenantId], references: [id])
+  createdById String
+  creator     User    @relation("Creator", fields: [createdById], references: [id])
 
-  procurements     Procurement[]
-  workOrders       WorkOrder[]
-  comments         Comment[]
+  categoryId String
+  category   ServiceCategory @relation(fields: [categoryId], references: [id])
+
+  title       String
+  description String
+  urgency     Urgency   @default(NORMAL)
+  desiredDate DateTime?
+
+  status           RequestStatus @default(SUBMITTED)
+  version          Int           @default(1)
+  relatedRequestId String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  procurements Procurement[]
+  workOrders   WorkOrder[]
+  comments     Comment[]
+
+  @@index([tenantId, status, updatedAt])
+  @@index([unitId, status, updatedAt])
+  @@index([status, updatedAt])
 }
 
 enum Urgency {
@@ -368,28 +406,30 @@ enum RequestStatus {
 }
 
 model Procurement {
-  id               String          @id @default(cuid())
-  requestId        String
-  request          MaintenanceRequest @relation(fields: [requestId], references: [id])
-  roundNumber      Int
-  mode             ProcurementMode
-  state            ProcurementState @default(DRAFT)
-  
+  id          String             @id @default(cuid())
+  requestId   String
+  request     MaintenanceRequest @relation(fields: [requestId], references: [id])
+  roundNumber Int
+  mode        ProcurementMode
+  state       ProcurementState   @default(DRAFT)
+
   sanitizedBrief   String?
   categorySnapshot String
   areaSnapshot     String
   deadline         DateTime?
-  budget           Int?            // Agorot
+  budget           Int? // Agorot
   directWorkerId   String?
-  
-  openedAt         DateTime?
-  closedAt         DateTime?
-  awardedAt        DateTime?
 
-  invitations      TenderInvitation[]
-  offers           Offer[]
+  openedAt  DateTime?
+  closedAt  DateTime?
+  awardedAt DateTime?
+
+  invitations TenderInvitation[]
+  offers      Offer[]
 
   @@unique([requestId, roundNumber])
+  // One open round per request: partial unique index, see prisma/migrations.
+  @@index([state, mode])
 }
 
 enum ProcurementMode {
@@ -407,15 +447,16 @@ enum ProcurementState {
 }
 
 model TenderInvitation {
-  id               String          @id @default(cuid())
-  procurementId    String
-  procurement      Procurement     @relation(fields: [procurementId], references: [id])
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id])
-  invitedAt        DateTime        @default(now())
-  response         InvitationResponse @default(PENDING)
+  id            String             @id @default(cuid())
+  procurementId String
+  procurement   Procurement        @relation(fields: [procurementId], references: [id])
+  workerId      String
+  worker        WorkerProfile      @relation(fields: [workerId], references: [id])
+  invitedAt     DateTime           @default(now())
+  response      InvitationResponse @default(PENDING)
 
   @@unique([procurementId, workerId])
+  @@index([workerId, response])
 }
 
 enum InvitationResponse {
@@ -425,28 +466,29 @@ enum InvitationResponse {
 }
 
 model Offer {
-  id               String          @id @default(cuid())
-  procurementId    String
-  procurement      Procurement     @relation(fields: [procurementId], references: [id])
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id])
-  version          Int             @default(1)
-  
-  totalAgorot      Int
-  currency         String          @default("ILS")
-  scopeInclusions  String
-  assumptions      String?
-  proposedDate     DateTime?
-  duration         String?
-  validUntil       DateTime
-  
-  state            OfferState      @default(SUBMITTED)
-  updatedFields    String[]        @default([])
-  createdAt        DateTime        @default(now())
-  updatedAt        DateTime        @updatedAt
-  messages         OfferMessage[]
+  id            String        @id @default(cuid())
+  procurementId String
+  procurement   Procurement   @relation(fields: [procurementId], references: [id])
+  workerId      String
+  worker        WorkerProfile @relation(fields: [workerId], references: [id])
+  version       Int           @default(1)
+
+  totalAgorot     Int
+  currency        String    @default("ILS")
+  scopeInclusions String
+  assumptions     String?
+  proposedDate    DateTime?
+  duration        String?
+  validUntil      DateTime
+
+  state         OfferState     @default(SUBMITTED)
+  updatedFields String[]       @default([])
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  messages      OfferMessage[]
 
   @@unique([procurementId, workerId])
+  @@index([workerId, state])
 }
 
 model OfferMessage {
@@ -457,6 +499,8 @@ model OfferMessage {
   author    User     @relation(fields: [authorId], references: [id])
   message   String
   createdAt DateTime @default(now())
+
+  @@index([offerId, createdAt])
 }
 
 enum OfferState {
@@ -468,50 +512,53 @@ enum OfferState {
 }
 
 model WorkOrder {
-  id               String          @id @default(cuid())
-  requestId        String
-  request          MaintenanceRequest @relation(fields: [requestId], references: [id])
-  acceptedOfferId  String          @unique
-  workerId         String
-  worker           WorkerProfile   @relation(fields: [workerId], references: [id])
-  
+  id              String             @id @default(cuid())
+  requestId       String
+  request         MaintenanceRequest @relation(fields: [requestId], references: [id])
+  acceptedOfferId String             @unique
+  workerId        String
+  worker          WorkerProfile      @relation(fields: [workerId], references: [id])
+
   // Snapshot of accepted terms
   amountAgorot     Int
-  currency         String          @default("ILS")
+  currency         String  @default("ILS")
   scope            String
   schedule         String?
   duration         String?
   offerVersion     Int
   locationSnapshot String
-  
-  completionNotes  String?
-  
-  assignedAt       DateTime        @default(now())
-  startedAt        DateTime?
-  completedAt      DateTime?
-  confirmedAt      DateTime?
-  closedAt         DateTime?
-  
-  paymentRecord    PaymentRecord?
-  tenantFeedback   TenantFeedback?
-  ownerFeedback    OwnerFeedback?
+
+  completionNotes String?
+
+  assignedAt  DateTime  @default(now())
+  startedAt   DateTime?
+  completedAt DateTime?
+  confirmedAt DateTime?
+  closedAt    DateTime?
+
+  paymentRecord  PaymentRecord?
+  tenantFeedback TenantFeedback?
+  ownerFeedback  OwnerFeedback?
 
   @@unique([requestId])
+  @@index([workerId])
 }
 
 model Comment {
-  id               String          @id @default(cuid())
-  requestId        String
-  request          MaintenanceRequest @relation(fields: [requestId], references: [id])
-  authorId         String
-  author           User            @relation(fields: [authorId], references: [id])
-  text             String
-  audience         CommentAudience
-  createdAt        DateTime        @default(now())
-  
-  hiddenById       String?
-  hiddenAt         DateTime?
-  hiddenReason     String?
+  id        String             @id @default(cuid())
+  requestId String
+  request   MaintenanceRequest @relation(fields: [requestId], references: [id])
+  authorId  String
+  author    User               @relation(fields: [authorId], references: [id])
+  text      String
+  audience  CommentAudience
+  createdAt DateTime           @default(now())
+
+  hiddenById   String?
+  hiddenAt     DateTime?
+  hiddenReason String?
+
+  @@index([requestId, createdAt])
 }
 
 enum CommentAudience {
@@ -530,7 +577,7 @@ model Attachment {
   state            AttachmentState @default(PENDING)
   createdAt        DateTime        @default(now())
 
-  workerEvidence   WorkerEvidence?
+  workerEvidence WorkerEvidence?
 }
 
 enum AttachmentState {
@@ -539,75 +586,83 @@ enum AttachmentState {
 }
 
 model PaymentRecord {
-  id               String          @id @default(cuid())
-  workOrderId      String          @unique
-  workOrder        WorkOrder       @relation(fields: [workOrderId], references: [id])
-  
-  paidAgorot       Int             @default(0)
-  lastPaymentDate  DateTime?
-  lastReference    String?
-  
+  id          String    @id @default(cuid())
+  workOrderId String    @unique
+  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
+
+  paidAgorot      Int       @default(0)
+  lastPaymentDate DateTime?
+  lastReference   String?
+
   lastRecordedById String
-  lastRecordedAt   DateTime        @default(now())
+  lastRecordedAt   DateTime @default(now())
   note             String?
-  version          Int             @default(1)
+  version          Int      @default(1)
 }
 
 model TenantFeedback {
-  id               String          @id @default(cuid())
-  workOrderId      String          @unique
-  workOrder        WorkOrder       @relation(fields: [workOrderId], references: [id])
-  tenantId         String
-  workerId         String
-  worker           WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  
-  rating           Int             // 1-5
-  comment          String?
-  createdAt        DateTime        @default(now())
-  
-  hiddenById       String?
-  hiddenAt         DateTime?
-  hiddenReason     String?
+  id          String        @id @default(cuid())
+  workOrderId String        @unique
+  workOrder   WorkOrder     @relation(fields: [workOrderId], references: [id])
+  tenantId    String
+  workerId    String
+  worker      WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
+
+  rating    Int // 1-5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  hiddenById   String?
+  hiddenAt     DateTime?
+  hiddenReason String?
+
+  @@index([workerId, createdAt])
 }
 
 model OwnerFeedback {
-  id               String   @id @default(cuid())
-  workOrderId      String   @unique
-  workOrder        WorkOrder @relation(fields: [workOrderId], references: [id])
-  ownerId          String
-  owner            User     @relation(fields: [ownerId], references: [id])
-  workerId         String
-  worker           WorkerProfile @relation(fields: [workerId], references: [id])
-  rating           Int
-  comment          String?
-  createdAt        DateTime @default(now())
+  id          String        @id @default(cuid())
+  workOrderId String        @unique
+  workOrder   WorkOrder     @relation(fields: [workOrderId], references: [id])
+  ownerId     String
+  owner       User          @relation(fields: [ownerId], references: [id])
+  workerId    String
+  worker      WorkerProfile @relation(fields: [workerId], references: [id])
+  rating      Int
+  comment     String?
+  createdAt   DateTime      @default(now())
 
-  hiddenById       String?
-  hiddenAt         DateTime?
-  hiddenReason     String?
+  hiddenById   String?
+  hiddenAt     DateTime?
+  hiddenReason String?
+
+  @@index([workerId, createdAt])
 }
 
-
 model Notification {
-  id               String          @id @default(cuid())
+  id               String    @id @default(cuid())
   recipientId      String
   eventType        String
   resourceId       String
   messageKey       String
   parameters       Json?
-  deduplicationKey String
-  createdAt        DateTime        @default(now())
+  deduplicationKey String    @unique
+  createdAt        DateTime  @default(now())
   readAt           DateTime?
+
+  @@index([recipientId, createdAt])
 }
 
 model AuditEvent {
-  id               String          @id @default(cuid())
-  actorId          String
-  action           String
-  resourceType     String
-  resourceId       String
-  stateDiff        Json?
-  reason           String?
-  correlationKey   String?
-  timestamp        DateTime        @default(now())
+  id             String   @id @default(cuid())
+  actorId        String
+  actor          User     @relation(fields: [actorId], references: [id])
+  action         String
+  resourceType   String
+  resourceId     String
+  stateDiff      Json?
+  reason         String?
+  correlationKey String?
+  timestamp      DateTime @default(now())
+
+  @@index([resourceType, resourceId, timestamp])
 }
