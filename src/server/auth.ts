@@ -21,6 +21,8 @@ export const auth = betterAuth({
     emailAndPassword: {  
         enabled: true
     },
+    // Nothing in the app uses this address, and through it people could change their own role.
+    disabledPaths: ["/update-user"],
     // Custom user fields
     user: {
       additionalFields: {
