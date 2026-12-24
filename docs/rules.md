@@ -1,0 +1,50 @@
+# Who can see and do what
+
+The code for these rules is in `src/server/access.ts` (who sees what) and `src/domain/request-flow.ts` (what happens next). Pages and actions both use them, and the tests in `tests/` check them for every role.
+
+## A repair, step by step
+
+| Step | Who acts | What they do |
+| --- | --- | --- |
+| Reported | Owner | Asks workers for offers, or rejects the request with a reason |
+| Offers | Workers, then the owner | Send offers; the owner compares and chooses |
+| Worker chosen | Worker | Starts the work |
+| Work | Worker | Reports that it is finished |
+| Check | Tenant | Confirms the repair, or sends it back with a reason |
+| Closed | Owner | Closes the request |
+
+The owner can close a request without the tenant's answer after 3 days, or at once if the tenant has moved out. The tenant can cancel until a worker is chosen, and the owner until the work is finished, with a reason.
+
+## Who sees what
+
+| | Tenant | Owner | Invited worker | Chosen worker | Administrator |
+| --- | --- | --- | --- | --- | --- |
+| Problem and area | Yes | Yes | Yes, as the owner wrote it | Yes | Yes |
+| Address and names | Yes | Yes | No | Yes | Yes |
+| Offers and prices | No | Yes | Their own | Their own | No |
+| Private comments | Yes | Yes | No | No | No |
+
+- A building's owner sees requests of units that belong to someone else only when “I handle requests for all units” is on.
+- Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again.
+- Owners and tenants never see a worker's email address.
+- A worker whose account is switched off cannot log in, and is not listed, invited or chosen.
+
+## Joining a unit
+
+Every unit has its own code. A tenant, or the owner of a single unit, enters the code or opens the link with it. The owner of the unit approves tenants; the owner of the building approves unit owners. A code alone opens nothing.
+
+When a tenancy ends, the tenant can no longer report problems for the unit, but still sees their old requests and can ask to join again.
+
+When the owner of the building gives a unit to another owner, the previous owner gets a notification.
+
+## Archiving
+
+- A unit with a tenant or an open request cannot be archived. The same goes for a building with such a unit, or with units that belong to someone else.
+- Archiving deletes nothing: finished requests stay readable. People still waiting to join get an answer.
+- Adding a unit with the name of an archived one brings the archived unit back, with a new code.
+
+## Offers
+
+- An owner chooses the offer that is on the screen. If the worker changed it in the meantime, the owner has to read the new version first.
+- Offers cannot arrive after the last day, and an expired offer cannot be chosen.
+- Prices are stored in agorot, as whole numbers.
