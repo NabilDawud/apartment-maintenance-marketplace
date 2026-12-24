@@ -1,0 +1,70 @@
+import type { ProfileStatus } from "@prisma/client";
+import { DomainError } from "@/domain/errors";
+import { assertRole, type Viewer } from "@/server/access";
+import { db } from "@/server/db";
+import { notify } from "@/server/events";
+
+export type ProfileInput = { bio: string | null; yearsOfExperience: number; categoryIds: string[]; areaIds: string[] };
+
+/** Every saved profile goes to review. Until it is approved again, the worker cannot send offers. */
+export async function submitProfile(viewer: Viewer, input: ProfileInput) {
+  assertRole(viewer, "WORKER");
+  await db.$transaction(async (tx) => {
+    const [categories, areas, current] = await Promise.all([
+      tx.serviceCategory.findMany({ where: { id: { in: input.categoryIds }, isActive: true }, select: { id: true, code: true } }),
+      tx.serviceArea.findMany({ where: { id: { in: input.areaIds }, isActive: true }, select: { id: true, code: true } }),
+      tx.workerProfile.findUnique({ where: { id: viewer.id }, select: { currentRevision: true, status: true } }),
+    ]);
+    if (categories.length !== input.categoryIds.length) throw new DomainError("INVALID_CHOICE", "categoryIds");
+    if (areas.length !== input.areaIds.length) throw new DomainError("INVALID_CHOICE", "areaIds");
+    if (current?.status === "SUSPENDED") throw new DomainError("NOT_ALLOWED");
+    const revision = (current?.currentRevision ?? 0) + 1;
+    const data = {
+      bio: input.bio,
+      currentRevision: revision,
+      submittedRevision: revision,
+      submittedAt: new Date(),
+      status: "PENDING_REVIEW" as const,
+    };
+    const trades = categories.map(({ id }) => ({ categoryId: id, yearsOfExperience: input.yearsOfExperience }));
+    const places = areas.map(({ id }) => ({ areaId: id }));
+    await tx.workerProfile.upsert({
+      where: { id: viewer.id },
+      create: { id: viewer.id, ...data, categories: { create: trades }, serviceAreas: { create: places } },
+      update: { ...data, categories: { deleteMany: {}, create: trades }, serviceAreas: { deleteMany: {}, create: places } },
+    });
+    await tx.workerSubmission.create({
+      data: {
+        workerId: viewer.id,
+        revision,
+        status: "PENDING_REVIEW",
+        snapshotData: { bio: input.bio, yearsOfExperience: input.yearsOfExperience, categories, areas },
+      },
+    });
+    const admins = await tx.user.findMany({ where: { role: "SUPER_ADMIN", isActive: true }, select: { id: true } });
+    await notify(tx, admins.map((admin) => admin.id), "workerProfileSubmitted", `${viewer.id}:${revision}`, { actorName: viewer.name });
+  });
+}
+
+export type ReviewDecision = Extract<ProfileStatus, "APPROVED" | "CHANGES_REQUESTED" | "REJECTED">;
+
+/** Decides on the version the administrator was reading. A newer one has to be read first. */
+export async function reviewProfile(viewer: Viewer, workerId: string, revision: number, decision: ReviewDecision, reason: string | null) {
+  assertRole(viewer, "SUPER_ADMIN");
+  if (decision !== "APPROVED" && !reason) throw new DomainError("REASON_REQUIRED", "reason");
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.workerProfile.updateMany({
+      where: { id: workerId, status: "PENDING_REVIEW", submittedRevision: revision },
+      data: {
+        status: decision,
+        ...(decision === "APPROVED" ? { approvedRevision: revision } : {}),
+        decisionTime: new Date(),
+        decisionReason: reason,
+        reviewedById: viewer.id,
+      },
+    });
+    if (!count) throw new DomainError("PROFILE_CHANGED");
+    await tx.workerSubmission.updateMany({ where: { workerId, revision }, data: { status: decision, reviewResult: reason } });
+    await notify(tx, workerId, "workerProfileReviewed", `${workerId}:${revision}`, { decision });
+  });
+}

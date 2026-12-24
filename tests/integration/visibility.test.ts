@@ -1,0 +1,114 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import type { Viewer } from "@/server/access";
+import { db } from "@/server/db";
+import { buildingDetails, ownerBuildings } from "@/server/queries/properties";
+import { openRequests, requestDetails } from "@/server/queries/requests";
+import { tenderDetails, tendersFor } from "@/server/queries/tenders";
+import { listWorkers, workerPage } from "@/server/queries/workers";
+import { askToJoin, decideOwnership } from "@/server/services/memberships";
+import { addComment } from "@/server/services/requests";
+import { closeTender, openTender } from "@/server/services/tenders";
+import { person, refused, repair, worker } from "./world";
+
+const text = (value: unknown) => JSON.stringify(value);
+
+describe("before a worker is chosen", () => {
+  let world: Awaited<ReturnType<typeof repair>>;
+  beforeAll(async () => void (world = await repair("offers")));
+
+  test("an invited worker sees the problem and the area, not the place or the people", async () => {
+    const seen = text([await tendersFor(world.plumber), await tenderDetails(world.plumber, world.tenderId)]);
+    expect(seen).toContain("Leak under the sink");
+    expect(seen).toContain("Ramallah");
+    for (const secret of ["Olive Tower", "12 Jaffa Street", world.tenant.email, world.owner.email, "Water drips", world.unit.joinCode, world.request.id]) {
+      expect(seen).not.toContain(secret);
+    }
+    expect(await requestDetails(world.plumber, world.request.id)).toBeNull();
+  });
+
+  test("workers without approval, or in another trade, see nothing", async () => {
+    await db.procurement.update({ where: { id: world.tenderId }, data: { mode: "PUBLIC" } });
+    const unapproved = await worker(world.category.id, "New", false);
+    const other = await worker((await db.serviceCategory.create({ data: { code: `X${Date.now()}`, nameAr: "دهان", nameEn: "Painting" } })).id, "Painter");
+    const noProfile = await person("WORKER");
+    for (const viewer of [unapproved, other, noProfile]) {
+      expect(await tendersFor(viewer)).toEqual({ fresh: [], sent: [], declined: [] });
+      expect(await tenderDetails(viewer, world.tenderId)).toBeNull();
+    }
+    const colleague = await worker(world.category.id, "Colleague");
+    expect((await tendersFor(colleague)).fresh).toHaveLength(1);
+  });
+});
+
+describe("a request", () => {
+  let world: Awaited<ReturnType<typeof repair>>;
+  beforeAll(async () => {
+    world = await repair("chosen");
+    await addComment(world.tenant, world.request.id, "PRIVATE for the owner", "TENANT_OWNER");
+    await addComment(world.tenant, world.request.id, "Ring the bell twice", "JOB_PARTICIPANTS");
+  });
+  const see = (viewer: Viewer) => requestDetails(viewer, world.request.id);
+
+  test("the chosen worker gets the address, the price and the terms", async () => {
+    expect(await see(world.plumber)).toMatchObject({
+      building: { name: "Olive Tower", address: "12 Jaffa Street" },
+      unit: { label: "1" },
+      work: { amountAgorot: 15_050, scope: "Replace the trap and test for leaks", duration: "2 hours" },
+      can: { start: true, close: false, choosePrivacy: false },
+    });
+  });
+
+  test("private notes stay between tenant and owner", async () => {
+    for (const viewer of [world.tenant, world.owner]) expect(text(await see(viewer))).toContain("PRIVATE");
+    for (const viewer of [world.plumber, await person("SUPER_ADMIN")]) {
+      const seen = text(await see(viewer));
+      expect(seen).not.toContain("PRIVATE");
+      expect(seen).toContain("Ring the bell twice");
+    }
+    await refused(addComment(world.plumber, world.request.id, "Hello", "TENANT_OWNER"), "NOT_ALLOWED");
+  });
+
+  test("the tenant sees who is coming, but not the price", async () => {
+    const seen = await see(world.tenant);
+    expect(seen?.work).toMatchObject({ workerName: "Plumber", amountAgorot: null });
+    expect(text(seen)).not.toContain("15050");
+  });
+
+  test("other people do not see it at all", async () => {
+    for (const viewer of [await person("TENANT"), await person("OWNER"), await worker(world.category.id, "Other")]) {
+      expect(await see(viewer)).toBeNull();
+      expect(await openRequests(viewer)).toEqual([]);
+      await refused(addComment(viewer, world.request.id, "Hello", "JOB_PARTICIPANTS"), "NOT_FOUND");
+    }
+  });
+
+  test("nobody but administrators gets a worker's email address", async () => {
+    for (const viewer of [world.tenant, world.owner]) {
+      expect(text([await see(viewer), await listWorkers(viewer), await workerPage(viewer, world.plumber.id)])).not.toContain(world.plumber.email);
+    }
+    await refused(listWorkers(world.plumber), "NOT_ALLOWED");
+  });
+});
+
+describe("a building owner and a unit that belongs to someone else", () => {
+  test("the management option decides what they see, and what they may do", async () => {
+    const world = await repair();
+    const landlord = await person("OWNER", "Unit owner");
+    await askToJoin(landlord, world.unit.joinCode);
+    const ask = await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id } });
+    await decideOwnership(world.owner, ask.id, "APPROVED");
+    const tender = { requestId: world.request.id, mode: "INVITED" as const, workerIds: [world.plumber.id], brief: "Leak", deadline: null };
+
+    expect(await openRequests(world.owner)).toEqual([]);
+    await refused(openTender(world.owner, tender), "NOT_FOUND");
+    expect((await buildingDetails(world.owner, world.building.id))?.units[0]).toMatchObject({ otherOwner: "Unit owner", tenancies: [], light: "dark" });
+    expect((await ownerBuildings(landlord)).others).toMatchObject([{ label: "1", light: "lit" }]);
+
+    await db.building.update({ where: { id: world.building.id }, data: { canManageUnitRequests: true } });
+    expect(await openRequests(world.owner)).toMatchObject([{ id: world.request.id, mine: true }]);
+    expect((await requestDetails(world.owner, world.request.id))?.can.findWorker).toBe(true);
+    await openTender(world.owner, tender);
+    const { id } = await db.procurement.findFirstOrThrow({ where: { requestId: world.request.id } });
+    await closeTender(landlord, id);
+  });
+});

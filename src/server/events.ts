@@ -1,0 +1,49 @@
+import type { Prisma } from "@prisma/client";
+import type { NotificationKey, NotificationParams } from "@/domain/notifications";
+import type { Tx } from "./access";
+
+/**
+ * Tells people about something that happened. `eventId` names the single event (an offer version, a message),
+ * so every new offer or message is announced and a repeated call is not.
+ */
+export async function notify(
+  tx: Tx,
+  recipients: string | string[],
+  key: NotificationKey,
+  eventId: string,
+  parameters: NotificationParams = {},
+) {
+  const ids = [...new Set([recipients].flat())];
+  await tx.notification.createMany({
+    data: ids.map((recipientId) => ({
+      recipientId,
+      eventType: key,
+      messageKey: key,
+      resourceId: eventId,
+      parameters: parameters as Prisma.InputJsonObject,
+      deduplicationKey: `${key}:${eventId}:${recipientId}`,
+    })),
+    skipDuplicates: true,
+  });
+}
+
+export const requestEvents = [
+  "TENDER_OPENED",
+  "TENDER_CHANGED",
+  "TENDER_CLOSED",
+  "WORKER_CHOSEN",
+  "WORK_STARTED",
+  "WORK_FINISHED",
+  "WORK_SENT_BACK",
+  "WORK_CONFIRMED",
+  "REQUEST_CLOSED",
+  "REQUEST_CANCELLED",
+  "REQUEST_REJECTED",
+] as const;
+
+export type RequestEvent = (typeof requestEvents)[number];
+
+/** Adds a line to the history of a request. Everyone on the request can read it, so it never contains prices. */
+export async function recordEvent(tx: Tx, actorId: string, requestId: string, action: RequestEvent, reason?: string | null) {
+  return tx.auditEvent.create({ data: { actorId, action, resourceType: "REQUEST", resourceId: requestId, reason: reason || null } });
+}

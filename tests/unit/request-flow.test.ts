@@ -1,0 +1,41 @@
+import { describe, expect, test } from "vitest";
+import { RequestStatus } from "@prisma/client";
+import { canCloseWithoutAnswer, isOpen, nextStep, stageOf, stages, type FlowState } from "@/domain/request-flow";
+
+const now = new Date("2026-12-24T12:00:00Z");
+const state = (over: Partial<FlowState>): FlowState => ({ status: "SUBMITTED", tender: null, completedAt: null, tenancyEnded: false, ...over });
+const tender = (over = {}) => ({ offers: 0, deadline: null, ...over });
+
+describe("whose turn it is", () => {
+  test.each<[string, FlowState, string, string]>([
+    ["a new request", state({}), "manager", "findWorker"],
+    ["offers are open, none yet", state({ status: "PROCUREMENT", tender: tender() }), "workers", "sendOffers"],
+    ["an offer has arrived", state({ status: "PROCUREMENT", tender: tender({ offers: 1 }) }), "manager", "chooseOffer"],
+    ["the deadline passed without offers", state({ status: "PROCUREMENT", tender: tender({ deadline: new Date("2026-12-23") }) }), "manager", "noOffers"],
+    ["the owner stopped taking offers", state({ status: "PROCUREMENT" }), "manager", "findWorker"],
+    ["a worker was chosen", state({ status: "ASSIGNED" }), "worker", "startWork"],
+    ["work is under way", state({ status: "IN_PROGRESS" }), "worker", "finishWork"],
+    ["the worker says it is finished", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now }), "tenant", "confirmWork"],
+    ["the tenant has not answered for 3 days", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: new Date("2026-12-21T11:00:00Z") }), "manager", "closeWithoutAnswer"],
+    ["the tenant has moved out", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenancyEnded: true }), "manager", "closeWithoutAnswer"],
+    ["the tenant confirmed", state({ status: "TENANT_CONFIRMED" }), "manager", "closeRequest"],
+    ["it is closed", state({ status: "CLOSED" }), "nobody", "closed"],
+    ["it was cancelled", state({ status: "CANCELLED" }), "nobody", "cancelled"],
+    ["it was rejected", state({ status: "REJECTED" }), "nobody", "rejected"],
+  ])("%s", (_name, flow, who, step) => expect(nextStep(flow, now)).toEqual({ who, step }));
+
+  test("every status has a next step and a stage", () => {
+    for (const status of Object.values(RequestStatus)) {
+      expect(nextStep(state({ status }), now).step).toBeTruthy();
+      expect(stages).toContain(stageOf(status));
+      expect(isOpen(status)).toBe(!["CLOSED", "CANCELLED", "REJECTED"].includes(status));
+    }
+  });
+
+  test("closing without an answer needs finished work and three full days", () => {
+    const waiting = state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: new Date("2026-12-21T12:00:01Z") });
+    expect(canCloseWithoutAnswer(waiting, now)).toBe(false);
+    expect(canCloseWithoutAnswer({ ...waiting, completedAt: new Date("2026-12-21T12:00:00Z") }, now)).toBe(true);
+    expect(canCloseWithoutAnswer(state({ status: "IN_PROGRESS", tenancyEnded: true }), now)).toBe(false);
+  });
+});

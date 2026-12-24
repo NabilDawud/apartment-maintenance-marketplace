@@ -1,0 +1,160 @@
+import type { ProcurementMode } from "@prisma/client";
+import { DomainError } from "@/domain/errors";
+import { assertRole, availableWorker, managedUnits, type Tx, type Viewer } from "@/server/access";
+import { db, isUniqueError } from "@/server/db";
+import { notify, recordEvent } from "@/server/events";
+import { closeOpenTender, moveRequest, requestFor } from "./requests";
+
+function futureDeadline(deadline: Date | null) {
+  if (deadline && deadline <= new Date()) throw new DomainError("DATE_IN_PAST", "deadline");
+  return deadline;
+}
+
+/** Approved workers in this trade. With `ids`, all of them have to qualify. */
+async function qualifiedWorkers(tx: Tx, categoryId: string, ids?: string[]) {
+  const workers = await tx.workerProfile.findMany({
+    where: { ...availableWorker, ...(ids ? { id: { in: ids } } : {}), categories: { some: { categoryId } } },
+    select: { id: true },
+  });
+  if (ids && workers.length !== new Set(ids).size) throw new DomainError("WORKER_NOT_AVAILABLE", "workerIds");
+  return workers.map((worker) => worker.id);
+}
+
+/** Asks workers for offers: chosen ones, or every approved worker in the trade. */
+export async function openTender(
+  viewer: Viewer,
+  input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; brief: string; deadline: Date | null },
+) {
+  assertRole(viewer, "OWNER");
+  const deadline = futureDeadline(input.deadline);
+  try {
+    await db.$transaction(async (tx) => {
+      const request = await requestFor(tx, viewer, input.requestId);
+      const workerIds = await qualifiedWorkers(tx, request.categoryId, input.mode === "INVITED" ? input.workerIds : undefined);
+      await moveRequest(tx, request.id, ["SUBMITTED", "PROCUREMENT"], "PROCUREMENT");
+      const [category, last] = await Promise.all([
+        tx.serviceCategory.findUniqueOrThrow({ where: { id: request.categoryId }, select: { code: true } }),
+        tx.procurement.aggregate({ where: { requestId: request.id }, _max: { roundNumber: true } }),
+      ]);
+      const tender = await tx.procurement.create({
+        data: {
+          requestId: request.id,
+          roundNumber: (last._max.roundNumber ?? 0) + 1,
+          mode: input.mode,
+          state: "OPEN",
+          sanitizedBrief: input.brief,
+          categorySnapshot: category.code,
+          areaSnapshot: request.unit.building.area,
+          deadline,
+          openedAt: new Date(),
+          invitations: { create: workerIds.map((workerId) => ({ workerId })) },
+        },
+      });
+      await recordEvent(tx, viewer.id, request.id, "TENDER_OPENED");
+      await notify(tx, workerIds, "tenderInvitationReceived", tender.id, { tenderId: tender.id, requestTitle: request.title });
+    });
+  } catch (error) {
+    if (isUniqueError(error)) throw new DomainError("TENDER_OPEN");
+    throw error;
+  }
+}
+
+async function managedTender(tx: Tx, viewer: Viewer, tenderId: string) {
+  assertRole(viewer, "OWNER");
+  const tender = await tx.procurement.findFirst({
+    where: { id: tenderId, request: { unit: managedUnits(viewer.id) } },
+    include: { request: { select: { id: true, title: true, categoryId: true } }, invitations: { select: { workerId: true } } },
+  });
+  if (!tender) throw new DomainError("NOT_FOUND");
+  return tender;
+}
+
+/** Widens an open round: more workers, everyone in the trade, or a new deadline. */
+export async function changeTender(viewer: Viewer, tenderId: string, input: { workerIds: string[]; openToAll: boolean; deadline: Date | null }) {
+  const deadline = futureDeadline(input.deadline);
+  await db.$transaction(async (tx) => {
+    const tender = await managedTender(tx, viewer, tenderId);
+    const { count } = await tx.procurement.updateMany({
+      where: { id: tenderId, state: "OPEN" },
+      data: { deadline, ...(input.openToAll ? { mode: "PUBLIC" as const } : {}) },
+    });
+    if (!count) throw new DomainError("TENDER_CLOSED");
+    const invited = new Set(tender.invitations.map((invitation) => invitation.workerId));
+    const wanted = input.openToAll
+      ? await qualifiedWorkers(tx, tender.request.categoryId)
+      : input.workerIds.length
+        ? await qualifiedWorkers(tx, tender.request.categoryId, input.workerIds)
+        : [];
+    const added = wanted.filter((id) => !invited.has(id));
+    await tx.tenderInvitation.createMany({ data: added.map((workerId) => ({ procurementId: tenderId, workerId })), skipDuplicates: true });
+    await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CHANGED");
+    await notify(tx, added, "tenderInvitationReceived", tenderId, { tenderId, requestTitle: tender.request.title });
+  });
+}
+
+/** Stops taking offers without choosing one. The owner can ask again or cancel the request. */
+export async function closeTender(viewer: Viewer, tenderId: string) {
+  await db.$transaction(async (tx) => {
+    const tender = await managedTender(tx, viewer, tenderId);
+    const closed = tender.state === "OPEN" && (await closeOpenTender(tx, tender.request.id, "CLOSED_NO_AWARD"));
+    if (!closed) throw new DomainError("TENDER_CLOSED");
+    await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CLOSED");
+    await notify(tx, closed.workerIds, "tenderClosed", tenderId, { tenderId, requestTitle: tender.request.title });
+  });
+}
+
+/** Chooses an offer. `version` is the one the owner was looking at: a changed offer has to be read again. */
+export async function awardOffer(viewer: Viewer, offerId: string, version: number) {
+  assertRole(viewer, "OWNER");
+  await db.$transaction(async (tx) => {
+    const now = new Date();
+    const offer = await tx.offer.findFirst({
+      where: { id: offerId, procurement: { request: { unit: managedUnits(viewer.id) } } },
+      include: { procurement: { select: { requestId: true } } },
+    });
+    if (!offer) throw new DomainError("NOT_FOUND");
+    if (!(await tx.workerProfile.count({ where: { ...availableWorker, id: offer.workerId } }))) throw new DomainError("WORKER_NOT_AVAILABLE");
+
+    const tender = await tx.procurement.updateMany({
+      where: { id: offer.procurementId, state: "OPEN" },
+      data: { state: "AWARDED", awardedAt: now, closedAt: now },
+    });
+    if (!tender.count) throw new DomainError("TENDER_CLOSED");
+    const accepted = await tx.offer.updateMany({
+      where: { id: offerId, version, state: "SUBMITTED", validUntil: { gt: now } },
+      data: { state: "ACCEPTED" },
+    });
+    if (!accepted.count) {
+      const current = await tx.offer.findUniqueOrThrow({ where: { id: offerId } });
+      throw new DomainError(current.state !== "SUBMITTED" ? "OFFER_WITHDRAWN" : current.version !== version ? "OFFER_CHANGED" : "OFFER_EXPIRED");
+    }
+    const others = await tx.offer.findMany({ where: { procurementId: offer.procurementId, state: "SUBMITTED" }, select: { workerId: true } });
+    await tx.offer.updateMany({ where: { procurementId: offer.procurementId, state: "SUBMITTED" }, data: { state: "NOT_SELECTED" } });
+
+    const request = await requestFor(tx, viewer, offer.procurement.requestId);
+    await moveRequest(tx, request.id, ["PROCUREMENT"], "ASSIGNED");
+    const { building } = request.unit;
+    const order = await tx.workOrder.create({
+      data: {
+        requestId: request.id,
+        acceptedOfferId: offer.id,
+        workerId: offer.workerId,
+        amountAgorot: offer.totalAgorot,
+        currency: offer.currency,
+        scope: offer.scopeInclusions,
+        schedule: offer.proposedDate?.toISOString() ?? null,
+        duration: offer.duration,
+        offerVersion: offer.version,
+        locationSnapshot: [building.name, request.unit.label, building.address, building.area].join("، "),
+      },
+    });
+    const params = { requestId: request.id, requestTitle: request.title };
+    await recordEvent(tx, viewer.id, request.id, "WORKER_CHOSEN");
+    await notify(tx, offer.workerId, "workOrderAwarded", order.id, params);
+    await notify(tx, request.tenantId, "workerAssigned", order.id, params);
+    await notify(tx, others.map((other) => other.workerId), "offerNotSelected", offer.procurementId, {
+      tenderId: offer.procurementId,
+      requestTitle: request.title,
+    });
+  });
+}
