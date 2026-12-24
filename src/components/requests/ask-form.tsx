@@ -1,0 +1,34 @@
+"use client";
+
+import { useState, type ReactNode } from "react";
+import { limits } from "@/domain/limits";
+import { openTender } from "@/server/actions/tenders";
+import { ActionForm, SubmitButton } from "../ui/action-form";
+import { ChoiceField, TextArea, TextField, type Choice } from "../ui/fields";
+
+type Labels = Record<"who" | "invited" | "public" | "workers" | "noWorkers" | "brief" | "briefHint" | "deadline" | "ask", string>;
+
+/** Asks workers for offers: chosen ones, or everyone in the trade. */
+export function AskForm({ requestId, brief, today, workers, labels }: { requestId: string; brief: string; today: string; workers: Choice[]; labels: Labels }) {
+  const [mode, setMode] = useState(workers.length ? "INVITED" : "PUBLIC");
+  const choices: { value: string; label: ReactNode }[] = [
+    { value: "INVITED", label: labels.invited },
+    { value: "PUBLIC", label: labels.public },
+  ];
+  return (
+    <ActionForm action={openTender} fields={{ requestId }} className="grid gap-6">
+      {workers.length > 0 ? (
+        <ChoiceField name="mode" legend={labels.who} choices={choices} defaultValue={mode} onChange={setMode} />
+      ) : (
+        <>
+          <input type="hidden" name="mode" value="PUBLIC" />
+          <p>{labels.noWorkers}</p>
+        </>
+      )}
+      {mode === "INVITED" && <ChoiceField name="workerIds" legend={labels.workers} choices={workers} many columns="" />}
+      <TextArea name="brief" label={labels.brief} hint={labels.briefHint} maxLength={limits.brief} defaultValue={brief} />
+      <TextField name="deadline" type="date" min={today} label={labels.deadline} optional className="max-w-xs" />
+      <SubmitButton className="justify-self-start">{labels.ask}</SubmitButton>
+    </ActionForm>
+  );
+}

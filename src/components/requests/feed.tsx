@@ -1,0 +1,66 @@
+import { Lock } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import { formatDateTime } from "@/domain/dates";
+import { limits } from "@/domain/limits";
+import { addComment } from "@/server/actions/requests";
+import { isolate } from "@/i18n/names";
+import type { FeedItem, RequestDetails } from "@/server/queries/requests";
+import { ActionForm, SubmitButton } from "../ui/action-form";
+import { CheckField, TextArea } from "../ui/fields";
+
+/** Everything that happened, oldest first: steps and comments in one line of time. */
+export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" | "can"> }) {
+  const t = useTranslations("request");
+  const events = useTranslations("events");
+  const ui = useTranslations("ui");
+  const locale = useLocale();
+  const byline = (item: FeedItem) => ui("byline", { name: isolate(item.author), date: formatDateTime(item.at, locale) });
+  return (
+    <>
+      <ol className="border-s-2 border-line">
+        {request.feed.map((item) => (
+          <li key={item.id} className="relative pb-6 ps-6 last:pb-2">
+            <span aria-hidden className={`absolute -start-[0.4375rem] top-2 size-3 rounded-[2px] ring-4 ring-page ${item.kind === "event" ? "bg-plate" : "bg-sky-4"}`} />
+            {item.kind === "event" ? (
+              <>
+                <p className="font-medium">{events(item.action)}</p>
+                <p className="text-sm text-muted">
+                  {byline(item)}
+                </p>
+                {item.reason && (
+                  <p dir="auto" className="mt-1.5 max-w-prose whitespace-pre-line">
+                    {item.reason}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="max-w-prose rounded-control border border-line bg-white px-4 py-3">
+                <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                  {byline(item)}
+                  {item.isPrivate && request.can.choosePrivacy && (
+                    <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                      <Lock aria-hidden className="size-4" />
+                      {t("privateTag")}
+                    </span>
+                  )}
+                </p>
+                <p dir="auto" className="mt-1 whitespace-pre-line">
+                  {item.text}
+                </p>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      {request.can.comment && (
+        <ActionForm action={addComment} fields={{ requestId: request.id }} className="mt-6 grid max-w-prose gap-3">
+          <TextArea name="text" label={t("comment")} hint={t(request.can.choosePrivacy || request.can.start || request.can.finish ? "commentReadersJob" : "commentReaders")} rows={3} maxLength={limits.comment} />
+          {request.can.choosePrivacy && <CheckField name="private" label={t("commentPrivate")} hint={t("commentPrivateHint")} />}
+          <SubmitButton look="secondary" className="justify-self-start">
+            {t("commentAction")}
+          </SubmitButton>
+        </ActionForm>
+      )}
+    </>
+  );
+}

@@ -1,56 +1,39 @@
-import type { Metadata } from "next";
-import { Inter, Cairo } from "next/font/google";
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages, setRequestLocale } from 'next-intl/server';
-import { notFound } from 'next/navigation';
-import { routing } from '@/i18n/routing';
-import { LocaleSync } from '@/components/locale-sync';
+import type { Metadata, Viewport } from "next";
+import { hasLocale, NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations, setRequestLocale } from "next-intl/server";
+import { Beiruti, IBM_Plex_Sans_Arabic } from "next/font/google";
+import { notFound } from "next/navigation";
+import { ToastProvider } from "@/components/ui/toast";
+import { routing } from "@/i18n/routing";
 import "../globals.css";
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const cairo = Cairo({ subsets: ["arabic"], variable: "--font-cairo" });
+const beiruti = Beiruti({ subsets: ["arabic", "latin"], variable: "--font-beiruti" });
+const plex = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["400", "500", "600"], variable: "--font-plex" });
 
-export const metadata: Metadata = {
-  title: "Apartment Maintenance Marketplace",
-  description: "Manage property maintenance easily.",
-};
+export const viewport: Viewport = { themeColor: "#1f4564" };
 
 export function generateStaticParams() {
   return routing.locales.map((locale) => ({ locale }));
 }
 
-export default async function LocaleLayout({
-  children,
-  params
-}: {
-  children: React.ReactNode;
-  params: Promise<{locale: string}>;
-}) {
+export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Promise<Metadata> {
   const { locale } = await params;
+  const t = await getTranslations({ locale: hasLocale(routing.locales, locale) ? locale : routing.defaultLocale, namespace: "brand" });
+  return { title: { default: t("title"), template: `%s | ${t("name")}` }, description: t("description") };
+}
 
-  // Ensure that the incoming `locale` is valid
-  if (!routing.locales.includes(locale as (typeof routing.locales)[number])) {
-    notFound();
-  }
-
-  // Lock the request locale to the URL locale so the rendered messages can
-  // never disagree with the `lang`/`dir` below (e.g. English text inside an
-  // rtl document after a reload or a cached render).
+export default async function LocaleLayout({ children, params }: LayoutProps<"/[locale]">) {
+  const { locale } = await params;
+  if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
-
-  // Providing all messages to the client
-  // side is the easiest way to get started
-  const messages = await getMessages();
-
-  const dir = locale === 'ar' ? 'rtl' : 'ltr';
-  const fontClass = locale === 'ar' ? cairo.variable : inter.variable;
+  // Only the texts that components in the browser use. Everything else is written into the page on the server.
+  const { ui, nav, errors, success, problems, auth, account } = await getMessages();
 
   return (
-    <html lang={locale} dir={dir}>
-      <body className={`${fontClass} font-sans antialiased`}>
-        <LocaleSync locale={locale} />
-        <NextIntlClientProvider locale={locale} messages={messages}>
-          {children}
+    <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${beiruti.variable} ${plex.variable}`}>
+      <body className="antialiased">
+        <NextIntlClientProvider messages={{ ui, nav, errors, success, problems, auth, account }}>
+          <ToastProvider>{children}</ToastProvider>
         </NextIntlClientProvider>
       </body>
     </html>

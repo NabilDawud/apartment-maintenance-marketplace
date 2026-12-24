@@ -1,0 +1,62 @@
+"use server";
+
+import { limits } from "@/domain/limits";
+import { formAction } from "@/server/form-action";
+import * as requests from "@/server/services/requests";
+import * as work from "@/server/services/work";
+
+export const createRequest = formAction(async (viewer, form) => {
+  const request = await requests.createRequest(viewer, {
+    tenancyId: form.choiceId("tenancyId"),
+    categoryId: form.choiceId("categoryId"),
+    title: form.text("title", limits.requestTitle),
+    description: form.text("description", limits.description),
+    urgency: form.checked("urgent") ? "URGENT" : "NORMAL",
+  });
+  return { code: "requestSent", to: `/requests/${request.id}` };
+});
+
+export const cancelRequest = formAction(async (viewer, form) => {
+  await requests.cancelRequest(viewer, form.id("requestId"), form.optional("reason", limits.reason));
+  return "requestCancelled";
+});
+
+export const rejectRequest = formAction(async (viewer, form) => {
+  await requests.rejectRequest(viewer, form.id("requestId"), form.text("reason", limits.reason));
+  return "requestRejected";
+});
+
+export const closeRequest = formAction(async (viewer, form) => {
+  await requests.closeRequest(viewer, form.id("requestId"));
+  return "requestClosed";
+});
+
+export const addComment = formAction(async (viewer, form) => {
+  const audience = viewer.role === "WORKER" || !form.checked("private") ? "JOB_PARTICIPANTS" : "TENANT_OWNER";
+  await requests.addComment(viewer, form.id("requestId"), form.text("text", limits.comment), audience);
+});
+
+export const startWork = formAction(async (viewer, form) => {
+  await work.startWork(viewer, form.id("requestId"));
+  return "workStarted";
+});
+
+export const finishWork = formAction(async (viewer, form) => {
+  await work.finishWork(viewer, form.id("requestId"), form.optional("notes", limits.notes));
+  return "workFinished";
+});
+
+export const confirmWork = formAction(async (viewer, form) => {
+  await work.confirmWork(viewer, form.id("requestId"));
+  return "workConfirmed";
+});
+
+export const sendBackWork = formAction(async (viewer, form) => {
+  await work.sendBackWork(viewer, form.id("requestId"), form.text("reason", limits.reason));
+  return "workSentBack";
+});
+
+export const rateWorker = formAction(async (viewer, form) => {
+  await work.rateWorker(viewer, form.id("requestId"), form.integer("rating", 1, 5), form.optional("comment", limits.reason));
+  return "ratingSaved";
+});

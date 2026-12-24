@@ -1,0 +1,177 @@
+import { cache } from "react";
+import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { AskForm } from "@/components/requests/ask-form";
+import { RequestFacts } from "@/components/requests/facts";
+import { Feed } from "@/components/requests/feed";
+import { NextStep } from "@/components/requests/next-step";
+import { Offers } from "@/components/requests/offers";
+import { RatingForm } from "@/components/requests/rating-form";
+import { StageStrip } from "@/components/requests/stage-strip";
+import { Page, Panel } from "@/components/shell/page";
+import { ActionDialog } from "@/components/ui/dialog";
+import { TextArea, type Choice } from "@/components/ui/fields";
+import { Plate, Rating, Urgent } from "@/components/ui/marks";
+import { dateInput } from "@/domain/dates";
+import { limits } from "@/domain/limits";
+import { isOpen } from "@/domain/request-flow";
+import { nameIn } from "@/i18n/names";
+import { cancelRequest, rejectRequest } from "@/server/actions/requests";
+import { requestDetails, type RequestDetails } from "@/server/queries/requests";
+import { listWorkers, type WorkerCard } from "@/server/queries/workers";
+import { requireViewer } from "@/server/session";
+
+const load = cache(async (id: string) => {
+  const viewer = await requireViewer();
+  const request = await requestDetails(viewer, id);
+  if (!request) notFound();
+  return { viewer, request };
+});
+
+export async function generateMetadata({ params }: PageProps<"/[locale]/requests/[id]">): Promise<Metadata> {
+  return { title: (await load((await params).id)).request.title };
+}
+
+export default async function RequestPage({ params }: PageProps<"/[locale]/requests/[id]">) {
+  const { viewer, request } = await load((await params).id);
+  const [t, list, locale] = await Promise.all([getTranslations("request"), getTranslations("requests"), getLocale()]);
+  const { round, can } = request;
+  const workers = can.findWorker || round ? await listWorkers(viewer, request.category.id) : [];
+  const invited = new Set(round?.invited.map((worker) => worker.id));
+  const ended = request.status === "CANCELLED" || request.status === "REJECTED";
+
+  return (
+    <Page
+      back={{ href: "/requests", label: list(viewer.role === "WORKER" ? "jobs" : "title") }}
+      title={
+        <span className="flex items-start gap-4">
+          <Plate>{request.unit.label}</Plate>
+          <span dir="auto">{request.title}</span>
+        </span>
+      }
+      intro={request.urgency === "URGENT" && isOpen(request.status) && <Urgent />}
+    >
+      {!ended && <StageStrip request={request} />}
+      {/* On phones: the next step, then where and who, then the rest. */}
+      <div className="mt-8 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_1fr]">
+        <div className="grid min-w-0 content-start gap-5">
+          <NextStep request={request} viewer={viewer}>
+            {can.findWorker && <Ask request={request} workers={workers.map(asChoice(locale))} category={nameIn(locale, request.category)} />}
+          </NextStep>
+          {can.rate && <Rate requestId={request.id} />}
+          {round && (
+            <div className="mt-7">
+              <Offers round={round} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asChoice(locale))} />
+            </div>
+          )}
+        </div>
+        <aside className="grid content-start gap-10 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <Side request={request} viewer={viewer} />
+        </aside>
+        <div className="grid min-w-0 content-start gap-12">
+          <section>
+            <h2 className="text-section">{t("problem")}</h2>
+            <p dir="auto" className="mt-2 max-w-prose whitespace-pre-line wrap-anywhere">
+              {request.description}
+            </p>
+          </section>
+          <section>
+            <h2 className="mb-5 text-section">{t("history")}</h2>
+            <Feed request={request} />
+          </section>
+        </div>
+      </div>
+    </Page>
+  );
+}
+
+const asChoice = (locale: string) => (worker: WorkerCard): Choice => ({
+  value: worker.id,
+  label: worker.name,
+  hint: (
+    <>
+      <Rating rating={worker.rating} ratings={worker.ratings} />
+      <br />
+      {worker.areas.map((area) => nameIn(locale, area)).join(locale === "ar" ? "، " : ", ")}
+    </>
+  ),
+});
+
+async function Ask({ request, workers, category }: { request: RequestDetails; workers: Choice[]; category: string }) {
+  const t = await getTranslations("tender");
+  return (
+    <AskForm
+      requestId={request.id}
+      brief={request.description}
+      today={dateInput(new Date())}
+      workers={workers}
+      labels={{
+        who: t("who"),
+        invited: t("invited"),
+        public: t("public"),
+        workers: t("workers", { category }),
+        noWorkers: t("noWorkers", { category }),
+        brief: t("brief"),
+        briefHint: t("briefHint"),
+        deadline: t("deadline"),
+        ask: t("ask"),
+      }}
+    />
+  );
+}
+
+async function Rate({ requestId }: { requestId: string }) {
+  const t = await getTranslations("request");
+  return (
+    <Panel>
+      <h2 className="text-section">{t("rate")}</h2>
+      <p className="mt-1 text-muted">{t("rateText")}</p>
+      <RatingForm requestId={requestId} labels={{ rating: t("rating"), comment: t("rateComment"), action: t("rateAction"), stars: [1, 2, 3, 4, 5].map((count) => t("stars", { count })) }} />
+    </Panel>
+  );
+}
+
+async function Side({ request, viewer }: Awaited<ReturnType<typeof load>>) {
+  const t = await getTranslations("request");
+  const mine = viewer.role === "TENANT" ? request.work?.ratings.tenant : viewer.role === "OWNER" ? request.work?.ratings.owner : null;
+  return (
+    <>
+      <RequestFacts request={request} viewer={viewer} />
+      {mine && (
+        <section>
+          <h2 className="text-section">{t("rated")}</h2>
+          <p className="mt-2 font-medium">{t("stars", { count: mine.rating })}</p>
+          {mine.comment && <p dir="auto">{mine.comment}</p>}
+        </section>
+      )}
+      {(request.can.reject || request.can.cancel) && (
+        <section>
+          <h2 className="text-section">{t("more")}</h2>
+          <div className="mt-2 grid justify-items-start gap-1">
+            {request.can.reject && (
+              <ActionDialog className="-ms-2" label={t("reject")} look="quietDanger" title={t("rejectTitle")} text={t("rejectText")} action={rejectRequest} fields={{ requestId: request.id }} submit={t("reject")} submitLook="danger">
+                <TextArea name="reason" label={t("reason")} rows={3} maxLength={limits.reason} />
+              </ActionDialog>
+            )}
+            {request.can.cancel && (
+              <ActionDialog
+                className="-ms-2"
+                label={t("cancel")}
+                look="quietDanger"
+                title={t("cancelTitle")}
+                text={t(viewer.role === "TENANT" ? "cancelTextTENANT" : "cancelTextOWNER")}
+                action={cancelRequest}
+                fields={{ requestId: request.id }}
+                submit={t("cancel")}
+                submitLook="danger"
+              >
+                <TextArea name="reason" label={t("reason")} optional={viewer.role === "TENANT"} rows={3} maxLength={limits.reason} />
+              </ActionDialog>
+            )}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

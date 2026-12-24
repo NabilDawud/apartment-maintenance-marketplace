@@ -1,0 +1,80 @@
+import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
+import { Empty, Page } from "@/components/shell/page";
+import { ActionForm, SubmitButton } from "@/components/ui/action-form";
+import { formatDateTime } from "@/domain/dates";
+import type { NotificationKey, NotificationParams } from "@/domain/notifications";
+import { isolate } from "@/i18n/names";
+import { markAllRead, openNotification } from "@/server/actions/account";
+import { latestNotifications } from "@/server/queries/notifications";
+import { requireViewer } from "@/server/session";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getTranslations("notifications"))("title") };
+}
+
+export default async function NotificationsPage() {
+  const viewer = await requireViewer();
+  const [t, ui, requests, request, locale, rows] = await Promise.all([
+    getTranslations("notifications"),
+    getTranslations("ui"),
+    getTranslations("requests"),
+    getTranslations("request"),
+    getLocale(),
+    latestNotifications(viewer),
+  ]);
+
+  /** Which request or unit it is about. */
+  const about = ({ requestTitle, unitLabel, buildingName, rating }: NotificationParams) => {
+    const unit = unitLabel && isolate(unitLabel);
+    return [
+      requestTitle && isolate(requestTitle),
+      unit && (buildingName ? requests("place", { building: isolate(buildingName), unit }) : requests("unit", { unit })),
+      rating && request("stars", { count: rating }),
+    ]
+      .filter(Boolean)
+      .join(locale === "ar" ? "، " : ", ");
+  };
+
+  return (
+    <Page
+      narrow
+      title={t("title")}
+      actions={
+        rows.some((row) => !row.isRead) && (
+          <ActionForm action={markAllRead}>
+            <SubmitButton look="secondary">{t("readAll")}</SubmitButton>
+          </ActionForm>
+        )
+      }
+    >
+      {rows.length ? (
+        <ul className="divide-y divide-line border-y border-line">
+          {rows.map((row) => {
+            const key = `text.${row.messageKey as NotificationKey}` as const;
+            const date = formatDateTime(row.createdAt, locale);
+            return (
+              <li key={row.id}>
+                <ActionForm action={openNotification} fields={{ notificationId: row.id }}>
+                  <button type="submit" className="group grid w-full grid-cols-[auto_minmax(0,1fr)] gap-x-4 py-4 text-start">
+                    <span aria-hidden className={`mt-2 size-3 rounded-[2px] ${row.isRead ? "" : "bg-plate"}`} />
+                    <span>
+                      <span className={`block text-lg leading-snug underline-offset-4 group-hover:underline ${row.isRead ? "" : "font-semibold"}`}>
+                        {!row.isRead && <span className="sr-only">{t("new")}: </span>}
+                        {t.has(key) ? t(key, { decision: row.params.decision ?? "" }) : t("other")}
+                      </span>
+                      {about(row.params) && <span className="mt-0.5 block wrap-anywhere">{about(row.params)}</span>}
+                      <span className="mt-0.5 block text-sm text-muted">{row.params.actorName ? ui("byline", { name: isolate(row.params.actorName), date }) : date}</span>
+                    </span>
+                  </button>
+                </ActionForm>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <Empty>{t("none")}</Empty>
+      )}
+    </Page>
+  );
+}

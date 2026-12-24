@@ -1,0 +1,80 @@
+import { useLocale, useTranslations } from "next-intl";
+import type { ReactNode } from "react";
+import { formatDate } from "@/domain/dates";
+import { limits } from "@/domain/limits";
+import { ANSWER_DAYS, isOpen } from "@/domain/request-flow";
+import type { Viewer } from "@/server/access";
+import { closeRequest, confirmWork, finishWork, sendBackWork, startWork } from "@/server/actions/requests";
+import type { RequestDetails } from "@/server/queries/requests";
+import { ActionForm, SubmitButton } from "../ui/action-form";
+import { ActionDialog } from "../ui/dialog";
+import { TextArea } from "../ui/fields";
+import { Light } from "../ui/marks";
+import { useStepText } from "./rows";
+
+/** What happens next, and the button for it when it is this person's turn. */
+export function NextStep({ request, viewer, children }: { request: RequestDetails; viewer: Viewer; children?: ReactNode }) {
+  const t = useTranslations();
+  const locale = useLocale();
+  const stepText = useStepText();
+  const open = isOpen(request.status);
+  const ended = request.feed.findLast((item) => item.kind === "event" && (item.action === "REQUEST_CANCELLED" || item.action === "REQUEST_REJECTED"));
+  const key = `explain.${viewer.role}.${request.step}` as "explain.OWNER.confirmWork";
+  const finishedOn = request.times.confirming ? formatDate(request.times.confirming, locale) : "";
+  return (
+    <section className={`rounded-control border p-5 sm:p-7 ${request.mine ? "border-lamp bg-lamp-wash" : "border-line bg-white"}`}>
+      <div className="flex items-start gap-4">
+        <Light state={request.mine ? "lit" : open ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
+        <div className="min-w-0 flex-1">
+          <h2 className="text-section">{stepText(request)}</h2>
+          {open && t.has(key) && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn } as never)}</p>}
+          {ended?.kind === "event" && ended.reason && (
+            <p dir="auto" className="mt-1.5 max-w-prose whitespace-pre-line">
+              {ended.reason}
+            </p>
+          )}
+          <Actions request={request} />
+        </div>
+      </div>
+      {children && <div className="mt-6 rounded-control bg-white p-5 sm:p-6">{children}</div>}
+    </section>
+  );
+}
+
+function Actions({ request: { id: requestId, can } }: { request: RequestDetails }) {
+  const t = useTranslations("request");
+  if (can.start) {
+    return (
+      <ActionForm action={startWork} fields={{ requestId }} className="mt-5">
+        <SubmitButton>{t("start")}</SubmitButton>
+      </ActionForm>
+    );
+  }
+  if (can.finish) {
+    return (
+      <ActionDialog className="mt-5" label={t("finish")} look="primary" title={t("finishTitle")} text={t("finishText")} action={finishWork} fields={{ requestId }} submit={t("finish")}>
+        <TextArea name="notes" label={t("finishNotes")} hint={t("finishNotesHint")} optional rows={3} maxLength={limits.notes} />
+      </ActionDialog>
+    );
+  }
+  if (can.confirm) {
+    return (
+      <div className="mt-5 flex flex-wrap items-start gap-3">
+        <ActionForm action={confirmWork} fields={{ requestId }}>
+          <SubmitButton>{t("confirm")}</SubmitButton>
+        </ActionForm>
+        <ActionDialog label={t("sendBack")} title={t("sendBackTitle")} text={t("sendBackText")} action={sendBackWork} fields={{ requestId }} submit={t("sendBackAction")}>
+          <TextArea name="reason" label={t("sendBackReason")} rows={3} maxLength={limits.reason} />
+        </ActionDialog>
+      </div>
+    );
+  }
+  if (can.close) {
+    return (
+      <ActionForm action={closeRequest} fields={{ requestId }} className="mt-5">
+        <SubmitButton>{t("close")}</SubmitButton>
+      </ActionForm>
+    );
+  }
+  return null;
+}
