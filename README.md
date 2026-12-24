@@ -78,7 +78,7 @@ If the address already has an account, the script changes nothing and tells you 
 ## Put it online with Vercel and Neon
 
 1. Create a PostgreSQL project in Neon and a project in Vercel connected to this repository.
-2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data.
+2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data. A preview without these settings shows only the public pages.
 3. From your own computer, with `DATABASE_URL` set to Neon's direct address (the one without `-pooler`), run `npm run db:deploy` and `npm run db:seed`.
 
 A build never changes the database. When a new version brings a migration, run `npm run db:deploy` first and deploy after it.
