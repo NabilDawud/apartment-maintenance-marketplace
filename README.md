@@ -1,31 +1,103 @@
 # صيانة | Apartment Maintenance Marketplace
 
-Arabic-first maintenance marketplace for property owners, tenants, workers, and administrators. Built with Next.js 16, Better Auth, Prisma, and PostgreSQL.
+A tenant reports a problem, the owner compares offers from approved workers and chooses one, and the tenant confirms the repair. In Arabic and English.
 
-## Local development
+Built with Next.js 16, Better Auth, Prisma 6 and PostgreSQL.
 
-```powershell
-docker compose up -d db mailcatcher
-Copy-Item .env.example .env
-npx prisma migrate dev --name init
-npm run dev
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 24 (or 22, from version 22.13), and [Docker](https://www.docker.com) for the database.
+
+1. Install the packages:
+
+   ```sh
+   npm install
+   ```
+
+2. Copy `.env.example` to `.env`, then put a secret of your own in `BETTER_AUTH_SECRET`:
+
+   ```sh
+   cp .env.example .env
+   node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+   ```
+
+3. Start the database, create the tables, and add the trades and areas:
+
+   ```sh
+   docker compose up -d db
+   npm run db:deploy
+   npm run db:seed
+   ```
+
+4. Start the app and open <http://localhost:3000>:
+
+   ```sh
+   npm run dev
+   ```
+
+To see a whole repair, register an owner, a tenant and a worker in three private browser windows. The owner adds a building and gives the tenant the code of a unit. The worker needs an administrator's approval before sending offers.
+
+### Create an administrator
+
+Nobody can register as an administrator. Add these lines to `.env`, run `npm run db:provision-admin`, then delete them again:
+
+```sh
+ADMIN_EMAIL="you@example.com"
+ADMIN_PASSWORD="at least 8 characters"
 ```
 
-Open `http://localhost:3000` (Arabic) or `http://localhost:3000/en` (English). Mailcatcher is available at `http://localhost:1080`.
+If the address already has an account, the script changes nothing and tells you what to do.
 
-## Vercel + Neon deployment
+## Commands
 
-1. Create a Neon PostgreSQL project and copy its pooled connection string into `DATABASE_URL`.
-2. Create a Vercel project connected to this repository.
-3. Add these environment variables in Vercel for **Production**, **Preview**, and **Development**:
-   - `DATABASE_URL` — Neon pooled connection string.
-   - `BETTER_AUTH_SECRET` — a long random secret.
-   - `BETTER_AUTH_URL` — the deployed Vercel URL (for example `https://your-project.vercel.app`).
-4. Run the first migration against Neon from a trusted machine:
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Starts the app and reloads it when you change a file |
+| `npm test` | Runs all tests. They need `TEST_DATABASE_URL`, a database whose name ends in `_test` |
+| `npm run test:unit` | Runs only the tests that need no database |
+| `npm run typecheck` and `npm run lint` | Check the code |
+| `npm run db:migrate` | Creates a migration after you change `prisma/schema.prisma` |
+| `npm run db:deploy` | Applies new migrations |
+| `npm run build` and `npm start` | Build and run the production version |
 
-```powershell
-$env:DATABASE_URL="your-neon-connection-string"
-npx prisma migrate deploy
-```
+`npm audit` reports 4 warnings about Prisma's command-line tool (`prisma`, `@prisma/config`, `effect` and `deepmerge-ts`). They concern the code that reads Prisma's settings file on your own computer, not the running app. Only Prisma 8 fixes them, and moving to it is a change of its own.
 
-Vercel uses `npm run build`, which generates Prisma Client before compiling Next.js. Do not commit `.env` files or database credentials.
+## Where things are
+
+| Folder | What is in it |
+| --- | --- |
+| `src/domain` | Rules without a database: next steps, prices, dates, codes |
+| `src/server` | `access.ts` decides who sees what, `services` change data, `queries` read it, `actions` receive the forms |
+| `src/app/[locale]` | The pages |
+| `src/components` | The building blocks of the pages |
+| `src/messages` | Every text, in `ar.json` and `en.json`. A test fails when one is missing |
+| `prisma` | The database: schema, migrations, first data |
+
+[docs/rules.md](docs/rules.md) explains who can see and do what. [docs/design.md](docs/design.md) explains the look.
+
+## Put it online with Vercel and Neon
+
+1. Create a PostgreSQL project in Neon and a project in Vercel connected to this repository.
+2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data. A preview without these settings shows only the public pages.
+3. From your own computer, with `DATABASE_URL` set to Neon's direct address (the one without `-pooler`), run `npm run db:deploy` and `npm run db:seed`.
+
+A build never changes the database. When a new version brings a migration, run `npm run db:deploy` first and deploy after it.
+
+### Move a database that is older than the migrations
+
+The first versions created their tables with `prisma db push`, so Prisma does not know that the first migration is already in place. Do this once, before the new version goes online:
+
+1. Make a backup: a branch in Neon, or `pg_dump`.
+2. Mark the first migration as applied:
+
+   ```sh
+   npx prisma migrate resolve --applied 20261224000000_baseline
+   ```
+
+3. Apply the rest:
+
+   ```sh
+   npm run db:deploy
+   ```
+
+The other migrations also repair rows that earlier bugs left behind: tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.

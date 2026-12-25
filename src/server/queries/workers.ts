@@ -1,0 +1,127 @@
+import type { Prisma } from "@prisma/client";
+import { assertRole, availableWorker, type Viewer } from "@/server/access";
+import { db } from "@/server/db";
+
+export type WorkerCard = {
+  id: string;
+  name: string;
+  bio: string | null;
+  years: number;
+  categories: { id: string; code: string; nameAr: string; nameEn: string }[];
+  areas: { nameAr: string; nameEn: string }[];
+  rating: number | null;
+  ratings: number;
+  completed: number;
+};
+
+// No email address here: owners and tenants reach workers through offers and job comments.
+const cardSelect = {
+  id: true,
+  bio: true,
+  user: { select: { name: true } },
+  categories: { select: { yearsOfExperience: true, category: { select: { id: true, code: true, nameAr: true, nameEn: true } } }, orderBy: { category: { displayOrder: "asc" } } },
+  serviceAreas: { select: { area: { select: { nameAr: true, nameEn: true } } } },
+} satisfies Prisma.WorkerProfileSelect;
+
+/** Ratings and finished jobs for a set of workers, in three grouped queries. */
+export async function workerRecords(workerIds: string[]) {
+  const where = { workerId: { in: workerIds }, hiddenAt: null };
+  const totals = { _sum: { rating: true }, _count: true } as const;
+  const [tenants, owners, orders] = await Promise.all([
+    db.tenantFeedback.groupBy({ by: ["workerId"], where, ...totals }),
+    db.ownerFeedback.groupBy({ by: ["workerId"], where, ...totals }),
+    db.workOrder.groupBy({ by: ["workerId"], where: { workerId: { in: workerIds }, request: { status: { in: ["TENANT_CONFIRMED", "CLOSED"] } } }, _count: true }),
+  ]);
+  return new Map(
+    workerIds.map((id) => {
+      const given = [...tenants, ...owners].filter((row) => row.workerId === id);
+      const ratings = given.reduce((sum, row) => sum + row._count, 0);
+      const stars = given.reduce((sum, row) => sum + (row._sum.rating ?? 0), 0);
+      return [id, { rating: ratings ? stars / ratings : null, ratings, completed: orders.find((row) => row.workerId === id)?._count ?? 0 }];
+    }),
+  );
+}
+
+async function cards(where: Prisma.WorkerProfileWhereInput): Promise<WorkerCard[]> {
+  const workers = await db.workerProfile.findMany({ where, select: cardSelect, orderBy: { user: { name: "asc" } } });
+  const records = await workerRecords(workers.map((worker) => worker.id));
+  return workers.map((worker) => ({
+    id: worker.id,
+    name: worker.user.name,
+    bio: worker.bio,
+    years: Math.max(0, ...worker.categories.map((item) => item.yearsOfExperience)),
+    categories: worker.categories.map((item) => item.category),
+    areas: worker.serviceAreas.map((item) => item.area),
+    ...records.get(worker.id)!,
+  }));
+}
+
+/** Approved workers, best rated first. */
+export async function listWorkers(viewer: Viewer, categoryId?: string) {
+  assertRole(viewer, "OWNER", "TENANT", "SUPER_ADMIN");
+  const found = await cards({ ...availableWorker, ...(categoryId ? { categories: { some: { categoryId } } } : {}) });
+  return found.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.completed - a.completed);
+}
+
+export async function workerPage(viewer: Viewer, workerId: string) {
+  assertRole(viewer, "OWNER", "TENANT", "SUPER_ADMIN");
+  const [card] = await cards({ ...availableWorker, id: workerId });
+  return card ? { ...card, reviews: await reviewsOf(workerId) } : null;
+}
+
+export async function reviewsOf(workerId: string) {
+  const query = { where: { workerId, hiddenAt: null }, select: { id: true, rating: true, comment: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: 30 } as const;
+  const [tenants, owners] = await Promise.all([db.tenantFeedback.findMany(query), db.ownerFeedback.findMany(query)]);
+  return [...tenants.map((item) => ({ ...item, by: "tenant" as const })), ...owners.map((item) => ({ ...item, by: "owner" as const }))].sort(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+  );
+}
+
+export async function activeCategories() {
+  return db.serviceCategory.findMany({ where: { isActive: true }, orderBy: { displayOrder: "asc" }, select: { id: true, code: true, nameAr: true, nameEn: true } });
+}
+
+/** The worker's own profile, with the reason if changes were requested. */
+export async function ownProfile(viewer: Viewer) {
+  assertRole(viewer, "WORKER");
+  const [profile, categories, areas, records, reviews] = await Promise.all([
+    db.workerProfile.findUnique({
+      where: { id: viewer.id },
+      select: {
+        bio: true,
+        status: true,
+        decisionReason: true,
+        decisionTime: true,
+        categories: { select: { categoryId: true, yearsOfExperience: true } },
+        serviceAreas: { select: { areaId: true } },
+      },
+    }),
+    activeCategories(),
+    db.serviceArea.findMany({ where: { isActive: true }, orderBy: { code: "asc" }, select: { id: true, nameAr: true, nameEn: true } }),
+    workerRecords([viewer.id]),
+    reviewsOf(viewer.id),
+  ]);
+  return { profile, categories, areas, record: records.get(viewer.id)!, reviews };
+}
+
+/** Profiles waiting for an administrator, oldest first. `revision` is the version on screen. */
+export async function pendingProfiles(viewer: Viewer) {
+  assertRole(viewer, "SUPER_ADMIN");
+  const profiles = await db.workerProfile.findMany({
+    where: { status: "PENDING_REVIEW" },
+    orderBy: { submittedAt: "asc" },
+    select: { ...cardSelect, user: { select: { name: true, email: true } }, submittedAt: true, submittedRevision: true, approvedRevision: true },
+  });
+  return profiles.map((profile) => ({
+    id: profile.id,
+    name: profile.user.name,
+    email: profile.user.email,
+    bio: profile.bio,
+    years: Math.max(0, ...profile.categories.map((item) => item.yearsOfExperience)),
+    categories: profile.categories.map((item) => item.category),
+    areas: profile.serviceAreas.map((item) => item.area),
+    submittedAt: profile.submittedAt,
+    revision: profile.submittedRevision ?? 0,
+    approvedBefore: profile.approvedRevision !== null,
+  }));
+}

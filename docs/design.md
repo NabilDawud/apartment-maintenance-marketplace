@@ -1,0 +1,56 @@
+# The look
+
+A building at dusk. Each unit is a window, and a lit window means that something there is waiting for you. An owner sees their real buildings this way, with the real unit numbers.
+
+The same small window marks the state of every request in lists, so the drawing and the lists say the same thing.
+
+## Light means one thing
+
+| Window | Meaning | Colour |
+| --- | --- | --- |
+| Lit | It is your turn | `lamp` |
+| Pale | Someone else is on it | `pale` |
+| Dark | Nothing is open | `glass` |
+
+Amber is never decoration. A page where nothing waits for the reader has no amber on it, apart from the logo. The state is always written in words as well, so nobody depends on the colour.
+
+## Colours
+
+They are in `src/app/globals.css`, and Tailwind's own colours are switched off so that no others slip in.
+
+| Use | Names |
+| --- | --- |
+| Text | `ink`, `muted` for secondary text |
+| Surfaces | `page`, `white`, `line` for dividers, `field` for the edges of inputs |
+| Actions | `plate`, the blue of enamel door plates, `plate-deep` when pressed, `plate-wash` when chosen |
+| Waiting for you | `lamp`, `lamp-wash` behind the next step |
+| Results | `good` and `bad`, each with a `-wash` for backgrounds |
+| The building | `wall`, `glass`, `sky-1` to `sky-5` |
+
+## Type
+
+Beiruti (`font-display`) for headings, prices and unit numbers. IBM Plex Sans Arabic (`font-sans`) for everything else. Both cover Arabic and Latin, so the two languages look alike. Sizes: `sm`, `base`, `lg`, `item`, `section`, `title`, `hero`.
+
+Numbers are Latin digits in both languages. Dates and prices come from `src/domain/dates.ts` and `src/domain/money.ts`.
+
+## Building blocks
+
+| For | Use |
+| --- | --- |
+| The frame of a page | `Page`, `Section`, `Panel`, `Empty` in `components/shell/page.tsx` |
+| Buttons | `Button`, `ButtonLink` in `components/ui/button.tsx`. One `primary` per view |
+| Forms | `ActionForm`, `SubmitButton` and the fields in `components/ui/fields.tsx`. They show errors beside the field, keep what was typed, and ignore a second press |
+| Asking before an action that can't be undone | `ActionDialog` in `components/ui/dialog.tsx` |
+| Lists | `Rows` and `Row` in `components/ui/rows.tsx` |
+| A unit's number, a state, a rating | `Plate`, `Light`, `Rating` in `components/ui/marks.tsx` |
+| Buildings | `Facade` for a real one, `PlainFacade` for a drawing |
+
+## Rules
+
+- No shadows and no gradients. Edges are 4 px on plates and 6 px on everything else.
+- Everything that can be pressed is at least 44 px high, and nothing scrolls sideways at 360 px.
+- Use `start` and `end` instead of left and right, so that both directions work. Icons that point somewhere are mirrored in Arabic.
+- Text that people wrote gets `dir="auto"` or a `<bdi>`. Inside a sentence, wrap it with `isolate()`.
+- Buttons say what they do, with the same words as the message that follows.
+- An error says what is wrong and how to fix it. An empty page says what will appear there and offers the first step.
+- In Arabic, buttons are verbal nouns (“إرسال البلاغ”), so they don't assume a man or a woman is reading.

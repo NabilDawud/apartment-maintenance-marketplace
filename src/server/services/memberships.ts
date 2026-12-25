@@ -1,0 +1,142 @@
+import type { Prisma } from "@prisma/client";
+import { normalizeCode } from "@/domain/codes";
+import { DomainError } from "@/domain/errors";
+import { assertRole, type Tx, type Viewer } from "@/server/access";
+import { db, isUniqueError } from "@/server/db";
+import { notify } from "@/server/events";
+
+export type Decision = "APPROVED" | "REJECTED";
+
+const withNames = { select: { label: true, building: { select: { name: true } } } } as const;
+const namesOf = (unit: { label: string; building: { name: string } }) => ({ unitLabel: unit.label, buildingName: unit.building.name });
+
+export async function findUnitByCode(typed: string) {
+  const code = normalizeCode(typed);
+  if (!code) throw new DomainError("REQUIRED", "code");
+  const unit = await db.unit.findFirst({
+    where: { joinCode: code, archivedAt: null, building: { archivedAt: null } },
+    select: { id: true, label: true, type: true, ownerId: true, building: { select: { name: true, ownerId: true } } },
+  });
+  if (unit) return unit;
+  // Buildings used to have a code of their own, and people may still have it.
+  const building = await db.building.count({ where: { joinCode: code, archivedAt: null } });
+  throw new DomainError(building ? "BUILDING_CODE" : "CODE_NOT_FOUND", "code");
+}
+
+/** With a unit's code, a tenant asks to join it and an owner asks to have it moved to their account. */
+export async function askToJoin(viewer: Viewer, typedCode: string) {
+  assertRole(viewer, "TENANT", "OWNER");
+  const unit = await findUnitByCode(typedCode);
+  const names = { ...namesOf(unit), actorName: viewer.name };
+  try {
+    if (viewer.role === "TENANT") {
+      if (await db.tenancy.count({ where: { tenantId: viewer.id, unitId: unit.id, endedAt: null } })) throw new DomainError("ALREADY_MEMBER", "code");
+      await db.$transaction(async (tx) => {
+        const request = await tx.membershipRequest.create({ data: { tenantId: viewer.id, unitId: unit.id } });
+        await notify(tx, unit.ownerId, "membershipRequested", request.id, names);
+      });
+    } else {
+      if (unit.ownerId === viewer.id) throw new DomainError("ALREADY_OWNER", "code");
+      await db.$transaction(async (tx) => {
+        const request = await tx.unitOwnershipRequest.create({ data: { applicantId: viewer.id, unitId: unit.id } });
+        await notify(tx, unit.building.ownerId, "unitOwnershipRequested", request.id, names);
+      });
+    }
+  } catch (error) {
+    if (isUniqueError(error)) throw new DomainError("ALREADY_ASKED", "code");
+    throw error;
+  }
+  return unit;
+}
+
+/** Takes back a request that has not been answered yet. */
+export async function withdrawJoinRequest(viewer: Viewer, requestId: string) {
+  const data = { state: "WITHDRAWN", decidedById: viewer.id, decisionTime: new Date() } as const;
+  const { count } =
+    viewer.role === "OWNER"
+      ? await db.unitOwnershipRequest.updateMany({ where: { id: requestId, applicantId: viewer.id, state: "PENDING" }, data })
+      : await db.membershipRequest.updateMany({ where: { id: requestId, tenantId: viewer.id, state: "PENDING" }, data });
+  if (!count) throw new DomainError("ALREADY_DECIDED");
+}
+
+export async function decideMembership(viewer: Viewer, requestId: string, decision: Decision) {
+  assertRole(viewer, "OWNER");
+  await db.$transaction(async (tx) => {
+    const request = await tx.membershipRequest.findFirst({
+      where: { id: requestId, unit: { ownerId: viewer.id } },
+      include: { unit: { include: { building: { select: { name: true } } } } },
+    });
+    if (!request) throw new DomainError("NOT_FOUND");
+    const { count } = await tx.membershipRequest.updateMany({
+      where: { id: requestId, state: "PENDING" },
+      data: { state: decision, decidedById: viewer.id, decisionTime: new Date() },
+    });
+    if (!count) throw new DomainError("ALREADY_DECIDED");
+    if (decision === "APPROVED") {
+      const active = await tx.tenancy.count({ where: { tenantId: request.tenantId, unitId: request.unitId, endedAt: null } });
+      if (!active) await tx.tenancy.create({ data: { tenantId: request.tenantId, unitId: request.unitId, membershipReqId: request.id } });
+    }
+    await notify(tx, request.tenantId, "membershipDecided", request.id, { ...namesOf(request.unit), decision });
+  });
+}
+
+async function rejectWaitingOwners(tx: Tx, viewer: Viewer, unit: Prisma.UnitWhereInput) {
+  const waiting = await tx.unitOwnershipRequest.findMany({ where: { state: "PENDING", unit }, select: { id: true, applicantId: true, unit: withNames } });
+  await tx.unitOwnershipRequest.updateMany({
+    where: { id: { in: waiting.map((request) => request.id) } },
+    data: { state: "REJECTED", decidedById: viewer.id, decisionTime: new Date() },
+  });
+  for (const request of waiting) await notify(tx, request.applicantId, "unitOwnershipDecided", request.id, { ...namesOf(request.unit), decision: "REJECTED" });
+}
+
+/** Answers everyone who is still waiting for units that are about to be archived. */
+export async function rejectWaiting(tx: Tx, viewer: Viewer, unit: Prisma.UnitWhereInput) {
+  await rejectWaitingOwners(tx, viewer, unit);
+  const waiting = await tx.membershipRequest.findMany({ where: { state: "PENDING", unit }, select: { id: true, tenantId: true, unit: withNames } });
+  await tx.membershipRequest.updateMany({
+    where: { id: { in: waiting.map((request) => request.id) } },
+    data: { state: "REJECTED", decidedById: viewer.id, decisionTime: new Date() },
+  });
+  for (const request of waiting) await notify(tx, request.tenantId, "membershipDecided", request.id, { ...namesOf(request.unit), decision: "REJECTED" });
+}
+
+export async function decideOwnership(viewer: Viewer, requestId: string, decision: Decision) {
+  assertRole(viewer, "OWNER");
+  await db.$transaction(async (tx) => {
+    const request = await tx.unitOwnershipRequest.findFirst({
+      where: { id: requestId, unit: { building: { ownerId: viewer.id } } },
+      include: { unit: { include: { building: { select: { name: true } } } } },
+    });
+    if (!request) throw new DomainError("NOT_FOUND");
+    const names = namesOf(request.unit);
+    const { count } = await tx.unitOwnershipRequest.updateMany({
+      where: { id: requestId, state: "PENDING" },
+      data: { state: decision, decidedById: viewer.id, decisionTime: new Date() },
+    });
+    if (!count) throw new DomainError("ALREADY_DECIDED");
+    if (decision === "APPROVED") {
+      await tx.unit.update({ where: { id: request.unitId }, data: { ownerId: request.applicantId } });
+      await rejectWaitingOwners(tx, viewer, { id: request.unitId });
+      const before = request.unit.ownerId;
+      if (before !== viewer.id) await notify(tx, before, "unitMoved", request.id, names);
+    }
+    await notify(tx, request.applicantId, "unitOwnershipDecided", request.id, { ...names, decision });
+  });
+}
+
+/** The unit's owner records that a tenant moved out, or the tenant leaves. Open requests stay with the unit. */
+export async function endTenancy(viewer: Viewer, tenancyId: string) {
+  assertRole(viewer, "OWNER", "TENANT");
+  await db.$transaction(async (tx) => {
+    const tenancy = await tx.tenancy.findFirst({
+      where: { id: tenancyId, ...(viewer.role === "OWNER" ? { unit: { ownerId: viewer.id } } : { tenantId: viewer.id }) },
+      include: { unit: { include: { building: { select: { name: true } } } } },
+    });
+    if (!tenancy) throw new DomainError("NOT_FOUND");
+    const { count } = await tx.tenancy.updateMany({ where: { id: tenancyId, endedAt: null }, data: { endedAt: new Date(), endedById: viewer.id } });
+    if (!count) throw new DomainError("ALREADY_DECIDED");
+    const names = { ...namesOf(tenancy.unit), actorName: viewer.name };
+    if (viewer.role === "OWNER") await notify(tx, tenancy.tenantId, "tenancyEnded", tenancy.id, names);
+    else await notify(tx, tenancy.unit.ownerId, "tenantLeft", tenancy.id, names);
+  });
+}

@@ -1,0 +1,56 @@
+import type { Prisma, Role } from "@prisma/client";
+import { DomainError } from "@/domain/errors";
+
+export type Viewer = { id: string; name: string; email: string; role: Role };
+
+/** Transactions and the plain client both work as a data source for the services. */
+export type Tx = Prisma.TransactionClient;
+
+export function assertRole(viewer: Viewer, ...roles: Role[]) {
+  if (!roles.includes(viewer.role)) throw new DomainError("NOT_ALLOWED");
+}
+
+/** Units whose requests this owner manages: their own, and those in their buildings when the building allows it. */
+export function managedUnits(ownerId: string): Prisma.UnitWhereInput {
+  return { OR: [{ ownerId }, { building: { ownerId, canManageUnitRequests: true } }] };
+}
+
+/** The people who manage a unit's requests. The counterpart of managedUnits. */
+export function managersOf(unit: { ownerId: string; building: { ownerId: string; canManageUnitRequests: boolean } }) {
+  return [...new Set([unit.ownerId, ...(unit.building.canManageUnitRequests ? [unit.building.ownerId] : [])])];
+}
+
+/** Requests this person may open. Pages and actions both go through here. */
+export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereInput {
+  switch (viewer.role) {
+    case "TENANT":
+      return { tenantId: viewer.id };
+    case "OWNER":
+      return { unit: managedUnits(viewer.id) };
+    case "WORKER":
+      return { workOrders: { some: { workerId: viewer.id } } };
+    case "SUPER_ADMIN":
+      return {};
+  }
+}
+
+/** Open tenders an approved worker may answer: invited, or open to everyone in one of their trades. */
+export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {
+  return {
+    state: "OPEN",
+    request: { status: "PROCUREMENT" },
+    OR: [
+      { invitations: { some: { workerId } } },
+      { mode: "PUBLIC", request: { category: { workerCategories: { some: { workerId } } } } },
+    ],
+  };
+}
+
+/** Workers who can take jobs: approved, and with an account that is switched on. */
+export const availableWorker = { status: "APPROVED", user: { isActive: true } } satisfies Prisma.WorkerProfileWhereInput;
+
+/** Private notes stay between tenant and owner. Workers and administrators see only what is shared with the job. */
+export function visibleComments(viewer: Viewer): Prisma.CommentWhereInput {
+  const hidden = { hiddenAt: null };
+  return viewer.role === "TENANT" || viewer.role === "OWNER" ? hidden : { ...hidden, audience: "JOB_PARTICIPANTS" };
+}

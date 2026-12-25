@@ -1,50 +1,348 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/* The look is a building at dusk. One rule carries it: amber (lamp) means "waiting for you" and is used
+   for nothing else. See docs/design.md. */
+
+@theme {
+  --color-*: initial;
+  --color-white: #fff;
+  --color-ink: #10243a;
+  --color-muted: #4b6072;
+  --color-page: #edf1f2;
+  --color-line: #d2dbdf;
+  --color-field: #748a99;
+
+  --color-plate: #17518a;
+  --color-plate-deep: #103c68;
+  --color-plate-wash: #dfe9f3;
+
+  --color-lamp: #ffb938;
+  --color-lamp-wash: #fff0cf;
+  --color-lamp-ink: #664200;
+  --color-pale: #b5d0db;
+
+  --color-good: #1c6e5a;
+  --color-good-wash: #dcefe9;
+  --color-bad: #b3263e;
+  --color-bad-deep: #8c1a2f;
+  --color-bad-wash: #fbe5e8;
+
+  --color-wall: #1b3d58;
+  --color-wall-deep: #14304a;
+  --color-wall-light: #2a5474;
+  --color-glass: #2c5674;
+  --color-sky-1: #1f4564;
+  --color-sky-2: #2e5c7c;
+  --color-sky-3: #5f8ba4;
+  --color-sky-4: #9fbcc8;
+  --color-sky-5: #d3e0e3;
+
+  --font-*: initial;
+  --font-display: var(--font-beiruti), var(--font-plex), sans-serif;
+  --font-sans: var(--font-plex), sans-serif;
+
+  --text-*: initial;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.65;
+  --text-base: 1rem;
+  --text-base--line-height: 1.75;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.7;
+  --text-item: 1.4375rem;
+  --text-item--line-height: 1.3;
+  --text-section: 1.875rem;
+  --text-section--line-height: 1.2;
+  --text-title: clamp(2.25rem, 1.8rem + 1.8vw, 3rem);
+  --text-title--line-height: 1.1;
+  --text-hero: clamp(3.1rem, 1.7rem + 4.6vw, 5.1rem);
+  --text-hero--line-height: 1.04;
+
+  --radius-*: initial;
+  --radius-plate: 4px;
+  --radius-control: 6px;
+  --radius-full: 999px;
+
+  --shadow-*: initial;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  html {
+    scroll-padding-top: 5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    text-wrap: balance;
+  }
+
+  /* Beiruti sets words close together. */
+  h1,
+  h2,
+  h3,
+  .font-display {
+    word-spacing: 0.08em;
+  }
+
+  /* What people wrote keeps its own direction but lines up with the page. */
+  [dir="ltr"] [dir="auto"]:not(input, textarea) {
+    text-align: left;
+  }
+
+  [dir="rtl"] [dir="auto"]:not(input, textarea) {
+    text-align: right;
+  }
+
+  /* Long names and codes wrap instead of widening the page. */
+  h1,
+  h2,
+  h3,
+  p,
+  dd,
+  li {
+    overflow-wrap: anywhere;
+  }
+
+  button,
+  summary,
+  [role="button"],
+  label:has(input[type="radio"], input[type="checkbox"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--focus, var(--color-plate));
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-plate);
+    color: var(--color-white);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  /* An enamel number plate, like the ones beside an apartment door. */
+  .plate {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 3.25rem;
+    max-width: 9rem;
+    min-height: 2.75rem;
+    padding: 0.35rem 0.75rem;
+    border-radius: var(--radius-plate);
+    background: var(--color-plate);
+    box-shadow:
+      inset 0 0 0 2px var(--color-plate),
+      inset 0 0 0 3.5px var(--color-white);
+    color: var(--color-white);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+
+  .plate-sm {
+    min-width: 2.5rem;
+    min-height: 2.1rem;
+    padding: 0.2rem 0.6rem;
+    font-size: 1.2rem;
+  }
+
+  /* The sky: flat bands with hard edges. White text belongs on the first two. The light bands keep a fixed
+     distance to the ground, behind the roofs in the distance. */
+  .dusk {
+    --focus: var(--color-white);
+    background: linear-gradient(
+      var(--color-sky-1) 0 42%,
+      var(--color-sky-2) 42% calc(100% - 10.5rem),
+      var(--color-sky-3) calc(100% - 10.5rem) calc(100% - 8rem),
+      var(--color-sky-4) calc(100% - 8rem) calc(100% - 4rem),
+      var(--color-sky-5) calc(100% - 4rem)
+    );
+    color: var(--color-white);
+  }
+
+  /* One window of a building. data-light: lit (waiting for you), busy (someone else), dark. */
+  .window {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    height: var(--window, 4.5rem);
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--color-glass);
+    color: #dbe6ec;
+    font-family: var(--font-display);
+    font-size: var(--window-text, 1.2rem);
+    font-weight: 700;
+    line-height: calc(var(--window, 4.5rem) * (1 - var(--bar, 0.62)));
+    word-spacing: 0.15em;
+    transition: background-color 0.5s ease, color 0.5s ease, box-shadow 0.5s ease;
+  }
+
+  .window::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(var(--color-wall-deep), var(--color-wall-deep)) 50% 0 / 2px calc(var(--bar, 0.62) * 100%) no-repeat,
+      linear-gradient(var(--color-wall-deep), var(--color-wall-deep)) 0 calc(var(--bar, 0.62) * 100%) / 100% 2px no-repeat;
+    opacity: 0.85;
+  }
+
+  .window > span {
+    position: relative;
+    max-width: 100%;
+    overflow: hidden;
+    padding-inline: 0.25rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .window[data-light="lit"] {
+    background: var(--color-lamp);
+    box-shadow: 0 0 30px 3px color-mix(in srgb, var(--color-lamp) 50%, transparent);
+    color: var(--color-ink);
+  }
+
+  .window[data-light="busy"] {
+    background: var(--color-pale);
+    color: var(--color-ink);
+  }
+
+  a.window:focus-visible,
+  button.window:focus-visible {
+    outline-offset: 3px;
+  }
+
+  /* The same window as a small mark in lists. */
+  .light {
+    display: inline-block;
+    flex: none;
+    width: 0.8125rem;
+    height: 1.0625rem;
+    border-radius: 1.5px;
+    background:
+      linear-gradient(#0f243a59, #0f243a59) 50% 0 / 1.5px 100% no-repeat,
+      linear-gradient(#0f243a59, #0f243a59) 0 58% / 100% 1.5px no-repeat,
+      var(--color-lamp);
+    box-shadow: 0 0 0 1.5px var(--color-ink);
+  }
+
+  .light[data-light="busy"] {
+    background-color: var(--color-pale);
+  }
+
+  .light[data-light="dark"] {
+    background-color: var(--color-wall-light);
+  }
+
+  /* A closed shop: a roller shutter under its name board. */
+  .shutter {
+    align-items: flex-start;
+    background: repeating-linear-gradient(var(--color-wall-light) 0 6px, var(--color-wall-deep) 6px 8px);
+  }
+
+  .shutter::before {
+    content: none;
+  }
+
+  .shutter > span {
+    width: 100%;
+    background: var(--color-wall-deep);
+    text-align: center;
+  }
+
+  dialog::backdrop {
+    background: #10243ab3;
+  }
+
+  /* Room for the first line of a hint before the select arrow in both directions. */
+  select.control {
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2310243a' stroke-width='2'%3E%3Cpath d='m1 1.5 5 5 5-5'/%3E%3C/svg%3E");
+    background-position: right 0.9rem center;
+    background-repeat: no-repeat;
+    background-size: 0.75rem;
+    padding-inline-end: 2.4rem;
+  }
+
+  [dir="rtl"] select.control {
+    background-position-x: left 0.9rem;
+  }
 }
 
-.dashboard-tabs-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: #8aa39a transparent;
-  overscroll-behavior-inline: contain;
+@utility control {
+  width: 100%;
+  min-height: 2.9rem;
+  border: 1.5px solid var(--color-field);
+  border-radius: var(--radius-control);
+  background-color: var(--color-white);
+  padding: 0.55rem 0.8rem;
+  color: var(--color-ink);
+
+  &:hover:not(:disabled) {
+    border-color: var(--color-ink);
+  }
+
+  &[aria-invalid="true"] {
+    border-color: var(--color-bad);
+    box-shadow: 0 0 0 1px var(--color-bad);
+  }
+
+  &::placeholder {
+    color: var(--color-muted);
+  }
 }
 
-.dashboard-tabs-scroll::-webkit-scrollbar {
-  height: 8px;
+@utility no-scrollbar {
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
-.dashboard-tabs-scroll::-webkit-scrollbar-track {
-  background: #edf4f0;
-  border-radius: 999px;
-}
-
-.dashboard-tabs-scroll::-webkit-scrollbar-thumb {
-  background: #8aa39a;
-  border-radius: 999px;
-}
-
-.dashboard-tabs-scroll::-webkit-scrollbar-thumb:hover {
-  background: #176b4d;
+/* The columns of the repair path on the landing page. */
+@media (width >= 48rem) {
+  [data-column="0"] {
+    grid-column-start: 1;
+  }
+  [data-column="1"] {
+    grid-column-start: 2;
+  }
+  [data-column="2"] {
+    grid-column-start: 3;
+  }
 }

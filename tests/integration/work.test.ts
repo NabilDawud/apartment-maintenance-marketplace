@@ -1,0 +1,146 @@
+import { describe, expect, test } from "vitest";
+import { db } from "@/server/db";
+import { openRequests, requestDetails } from "@/server/queries/requests";
+import { workerPage } from "@/server/queries/workers";
+import { endTenancy } from "@/server/services/memberships";
+import { openNotification } from "@/server/services/notifications";
+import { cancelRequest, closeRequest, rejectRequest } from "@/server/services/requests";
+import { confirmWork, finishWork, rateWorker, sendBackWork, startWork } from "@/server/services/work";
+import { reviewProfile, submitProfile } from "@/server/services/workers";
+import { days, person, refused, repair, statusOf, told, worker } from "./world";
+
+describe("doing the work", () => {
+  test("every step is recorded with its time, and the right people hear about it", async () => {
+    const { owner, tenant, plumber, request } = await repair("finished");
+    await confirmWork(tenant, request.id);
+    await closeRequest(owner, request.id);
+    const order = await db.workOrder.findUniqueOrThrow({ where: { requestId: request.id } });
+    for (const time of [order.startedAt, order.completedAt, order.confirmedAt, order.closedAt]) expect(time).toBeInstanceOf(Date);
+    expect(await statusOf(request.id)).toBe("CLOSED");
+    expect(await told(tenant)).toEqual(["membershipDecided", "workerAssigned", "workStarted", "workCompletionReady", "requestClosed"]);
+    expect(await told(plumber)).toEqual(expect.arrayContaining(["workOrderAwarded", "workConfirmed", "requestClosed"]));
+    const details = await requestDetails(owner, request.id);
+    expect(details?.feed.map((item) => (item.kind === "event" ? item.action : item.text))).toEqual([
+      "REPORTED",
+      "TENDER_OPENED",
+      "WORKER_CHOSEN",
+      "WORK_STARTED",
+      "WORK_FINISHED",
+      "WORK_CONFIRMED",
+      "REQUEST_CLOSED",
+    ]);
+  });
+
+  test("steps cannot be skipped or taken by someone else", async () => {
+    const { owner, tenant, plumber, category, request } = await repair("chosen");
+    await refused(finishWork(plumber, request.id, null), "REQUEST_CHANGED");
+    await refused(startWork(await worker(category.id, "Other"), request.id), "NOT_FOUND");
+    await refused(startWork(owner, request.id), "NOT_ALLOWED");
+    await refused(confirmWork(tenant, request.id), "REQUEST_CHANGED");
+    await refused(closeRequest(owner, request.id), "REQUEST_CHANGED");
+    await startWork(plumber, request.id);
+    await refused(startWork(plumber, request.id), "REQUEST_CHANGED");
+  });
+
+  test("unfinished work goes back to the worker with a reason", async () => {
+    const { owner, tenant, plumber, request } = await repair("finished");
+    await sendBackWork(tenant, request.id, "It still drips");
+    expect(await statusOf(request.id)).toBe("IN_PROGRESS");
+    expect(await told(plumber)).toContain("workSentBack");
+    expect(await told(owner)).toContain("workSentBack");
+    expect((await requestDetails(plumber, request.id))?.feed).toContainEqual(expect.objectContaining({ action: "WORK_SENT_BACK", reason: "It still drips" }));
+    await finishWork(plumber, request.id, null);
+    await confirmWork(tenant, request.id);
+  });
+
+  test("the owner can close after three days without an answer, or when the tenant has left", async () => {
+    const waiting = await repair("finished");
+    await refused(closeRequest(waiting.owner, waiting.request.id), "TOO_EARLY");
+    await db.workOrder.update({ where: { requestId: waiting.request.id }, data: { completedAt: days(-3) } });
+    expect((await openRequests(waiting.owner))[0]).toMatchObject({ mine: true, step: "closeWithoutAnswer" });
+    await closeRequest(waiting.owner, waiting.request.id);
+    expect(await statusOf(waiting.request.id)).toBe("CLOSED");
+
+    const left = await repair("finished");
+    await endTenancy(left.tenant, left.tenancy.id);
+    await closeRequest(left.owner, left.request.id);
+    expect(await statusOf(left.request.id)).toBe("CLOSED");
+  });
+});
+
+describe("work in a unit the tenant has left", () => {
+  test("the owner is told when it is finished, because nobody else will close it", async () => {
+    const { owner, plumber, request, tenancy } = await repair("working");
+    await endTenancy(owner, tenancy.id);
+    await finishWork(plumber, request.id, null);
+    expect(await told(owner)).toContain("workCompletionReady");
+    await closeRequest(owner, request.id);
+    expect(await statusOf(request.id)).toBe("CLOSED");
+  });
+});
+
+describe("rating", () => {
+  test("is separate from confirming, and counts once per person", async () => {
+    const { owner, tenant, plumber, request } = await repair("finished");
+    await refused(rateWorker(tenant, request.id, 1, "Still leaks"), "TOO_EARLY");
+    expect(await statusOf(request.id)).toBe("AWAITING_TENANT_CONFIRMATION");
+    await confirmWork(tenant, request.id);
+    await rateWorker(tenant, request.id, 5, "Clean work");
+    await refused(rateWorker(tenant, request.id, 1, null), "ALREADY_RATED");
+    await refused(rateWorker(owner, request.id, 4, null), "TOO_EARLY");
+    await closeRequest(owner, request.id);
+    await rateWorker(owner, request.id, 4, null);
+    expect(await workerPage(owner, plumber.id)).toMatchObject({ rating: 4.5, ratings: 2, completed: 1 });
+  });
+});
+
+describe("cancelling and rejecting", () => {
+  test("the tenant can cancel until a worker is chosen, the owner until the work is finished", async () => {
+    const chosen = await repair("chosen");
+    await refused(cancelRequest(chosen.tenant, chosen.request.id, null), "REQUEST_CHANGED");
+    await refused(cancelRequest(chosen.owner, chosen.request.id, null), "REASON_REQUIRED", "reason");
+    await cancelRequest(chosen.owner, chosen.request.id, "The tenant repaired it");
+    expect(await told(chosen.plumber)).toContain("requestCancelled");
+    expect(await told(chosen.tenant)).toContain("requestCancelled");
+    const finished = await repair("finished");
+    await refused(cancelRequest(finished.owner, finished.request.id, "No"), "REQUEST_CHANGED");
+  });
+
+  test("only a new request can be rejected, and the tenant reads why", async () => {
+    const fresh = await repair();
+    await rejectRequest(fresh.owner, fresh.request.id, "Already reported");
+    expect((await requestDetails(fresh.tenant, fresh.request.id))?.feed).toMatchObject([{ action: "REPORTED" }, { action: "REQUEST_REJECTED", reason: "Already reported" }]);
+    const offered = await repair("offers");
+    await refused(rejectRequest(offered.owner, offered.request.id, "No"), "REQUEST_CHANGED");
+  });
+});
+
+describe("reviewing workers", () => {
+  test("a decision counts only for the version on screen", async () => {
+    const { category } = await repair();
+    const admin = await person("SUPER_ADMIN");
+    const applicant = await worker(category.id, "Applicant", false);
+    const area = await db.workerServiceArea.findFirstOrThrow({ where: { workerId: applicant.id } });
+    await submitProfile(applicant, { bio: "Electrician now", yearsOfExperience: 1, categoryIds: [category.id], areaIds: [area.areaId] });
+    await refused(reviewProfile(admin, applicant.id, 1, "APPROVED", null), "PROFILE_CHANGED");
+    await refused(reviewProfile(admin, applicant.id, 2, "CHANGES_REQUESTED", null), "REASON_REQUIRED", "reason");
+    await refused(reviewProfile(applicant, applicant.id, 2, "APPROVED", null), "NOT_ALLOWED");
+    await reviewProfile(admin, applicant.id, 2, "CHANGES_REQUESTED", "Add your licence number");
+    expect(await db.workerProfile.findUnique({ where: { id: applicant.id } })).toMatchObject({ status: "CHANGES_REQUESTED", decisionReason: "Add your licence number" });
+    expect(await told(applicant)).toEqual(["workerProfileReviewed"]);
+    await refused(reviewProfile(admin, applicant.id, 2, "APPROVED", null), "PROFILE_CHANGED");
+  });
+});
+
+describe("notifications", () => {
+  test("open the page they are about, and only for their reader", async () => {
+    const { owner, tenant, plumber, request, tenderId } = await repair("chosen");
+    const find = (recipientId: string, messageKey: string) => db.notification.findFirstOrThrow({ where: { recipientId, messageKey } });
+    const mine = await find(tenant.id, "workerAssigned");
+    await refused(openNotification(owner, mine.id), "NOT_FOUND");
+    expect(await openNotification(tenant, mine.id)).toBe(`/requests/${request.id}`);
+    expect((await db.notification.findUniqueOrThrow({ where: { id: mine.id } })).readAt).not.toBeNull();
+    expect(await openNotification(plumber, (await find(plumber.id, "tenderInvitationReceived")).id)).toBe(`/tenders/${tenderId}`);
+    expect(await openNotification(owner, (await find(owner.id, "membershipRequested")).id)).toBe("/properties");
+  });
+});

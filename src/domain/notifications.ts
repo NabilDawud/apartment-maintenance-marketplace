@@ -1,0 +1,61 @@
+/** Every notification, by the key of its text in src/messages (checked by a test). */
+export const notificationKeys = [
+  "maintenanceRequestCreated",
+  "requestCancelled",
+  "requestRejected",
+  "requestClosed",
+  "membershipRequested",
+  "membershipDecided",
+  "tenancyEnded",
+  "tenantLeft",
+  "unitOwnershipRequested",
+  "unitOwnershipDecided",
+  "unitMoved",
+  "tenderInvitationReceived",
+  "tenderClosed",
+  "workerOfferSubmitted",
+  "workerOfferUpdated",
+  "workerOfferWithdrawn",
+  "offerMessageReceived",
+  "offerNotSelected",
+  "workOrderAwarded",
+  "workerAssigned",
+  "workStarted",
+  "workCompletionReady",
+  "workSentBack",
+  "workConfirmed",
+  "tenantFeedbackReceived",
+  "ownerFeedbackReceived",
+  "commentAdded",
+  "workerProfileSubmitted",
+  "workerProfileReviewed",
+] as const;
+
+export type NotificationKey = (typeof notificationKeys)[number];
+
+export type NotificationParams = {
+  requestId?: string;
+  tenderId?: string;
+  requestTitle?: string;
+  actorName?: string;
+  unitLabel?: string;
+  buildingName?: string;
+  decision?: string;
+  rating?: number;
+};
+
+const toTender: string[] = ["tenderInvitationReceived", "tenderClosed", "offerNotSelected"];
+const toRequestById: string[] = ["maintenanceRequestCreated", "workCompletionReady"];
+const toProperties: string[] = ["membershipRequested", "membershipDecided", "tenancyEnded", "tenantLeft", "unitOwnershipRequested", "unitOwnershipDecided", "unitMoved"];
+
+/** The page a notification opens. Older notifications carry less detail, so they fall back to a list. */
+export function notificationPath(key: string, resourceId: string, params: NotificationParams) {
+  if (params.tenderId) return `/tenders/${params.tenderId}`;
+  if (toTender.includes(key)) return `/tenders/${resourceId}`;
+  if (params.requestId) return `/requests/${params.requestId}`;
+  if (toRequestById.includes(key)) return `/requests/${resourceId}`;
+  if (toProperties.includes(key)) return "/properties";
+  if (key === "workerProfileSubmitted") return "/reviews";
+  if (key === "workerProfileReviewed") return "/profile";
+  return "/requests";
+}

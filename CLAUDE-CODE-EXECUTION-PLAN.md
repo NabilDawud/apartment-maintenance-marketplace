@@ -1,5 +1,7 @@
 # Apartment Maintenance Marketplace — Claude Code Execution Plan
 
+> This plan is finished and kept for reference. Open work is in the GitHub issues. How the app works now is in [docs/rules.md](docs/rules.md) and [docs/design.md](docs/design.md).
+
 ## Current baseline
 
 The repository started as a Next.js 16 scaffold. The Prisma domain model and Better Auth server route were present, but the required dependencies, local environment documentation, public product surface, and authentication UI were missing.

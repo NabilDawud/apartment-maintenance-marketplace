@@ -1,0 +1,48 @@
+import { cache } from "react";
+import type { Metadata } from "next";
+import { getLocale, getTranslations } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { Empty, Page, Section } from "@/components/shell/page";
+import { Fact, Facts } from "@/components/ui/facts";
+import { Rating } from "@/components/ui/marks";
+import { Reviews } from "@/components/workers/reviews";
+import { namesIn } from "@/i18n/names";
+import { workerPage } from "@/server/queries/workers";
+import { requireViewer } from "@/server/session";
+
+const load = cache(async (id: string) => {
+  const worker = await workerPage(await requireViewer("OWNER", "TENANT", "SUPER_ADMIN"), id);
+  if (!worker) notFound();
+  return worker;
+});
+
+export async function generateMetadata({ params }: PageProps<"/[locale]/workers/[id]">): Promise<Metadata> {
+  return { title: (await load((await params).id)).name };
+}
+
+export default async function WorkerPage({ params }: PageProps<"/[locale]/workers/[id]">) {
+  const worker = await load((await params).id);
+  const [t, locale] = await Promise.all([getTranslations("workers"), getLocale()]);
+  return (
+    <Page back={{ href: "/workers", label: t("title") }} title={<bdi>{worker.name}</bdi>} intro={<Rating rating={worker.rating} ratings={worker.ratings} />}>
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
+        <Facts className="content-start sm:grid-cols-2 lg:order-last lg:grid-cols-1">
+          <Fact label={t("trades")}>{namesIn(locale, worker.categories)}</Fact>
+          <Fact label={t("areas")}>{namesIn(locale, worker.areas)}</Fact>
+          <Fact label={t("experience")}>{t("years", { count: worker.years })}</Fact>
+          <Fact label={t("record")}>{t("completed", { count: worker.completed })}</Fact>
+        </Facts>
+        <div className="min-w-0">
+          {worker.bio && (
+            <Section title={t("about")}>
+              <p dir="auto" className="max-w-prose whitespace-pre-line wrap-anywhere">
+                {worker.bio}
+              </p>
+            </Section>
+          )}
+          <Section title={t("reviews")}>{worker.reviews.length ? <Reviews reviews={worker.reviews} /> : <Empty>{t("noRating")}</Empty>}</Section>
+        </div>
+      </div>
+    </Page>
+  );
+}

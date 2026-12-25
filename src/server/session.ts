@@ -1,31 +1,29 @@
-import { headers } from "next/headers";
-import { auth } from "@/server/auth";
+import { cache } from "react";
 import type { Role } from "@prisma/client";
+import { getSessionCookie } from "better-auth/cookies";
+import { getLocale } from "next-intl/server";
+import { headers } from "next/headers";
+import { notFound } from "next/navigation";
+import { redirect } from "@/i18n/navigation";
+import type { Viewer } from "./access";
 
-type Session = NonNullable<Awaited<ReturnType<typeof auth.api.getSession>>>;
+/** The signed-in person, or null. Read once per request, always from the database. */
+export const getViewer = cache(async (): Promise<Viewer | null> => {
+  const visitor = await headers();
+  // Without a login cookie there is nobody to look up. So public pages open even where there is no database
+  // or login secret, such as a preview on Vercel. That is also why the login code is loaded only here.
+  if (!getSessionCookie(visitor)) return null;
+  const { auth } = await import("./auth");
+  const session = await auth.api.getSession({ headers: visitor });
+  if (!session?.user.isActive || !session.user.role) return null;
+  const { id, name, email, role } = session.user;
+  return { id, name, email, role: role as Role };
+});
 
-export async function getSession() {
-  return auth.api.getSession({ headers: await headers() });
-}
-
-export async function requireSession(): Promise<Session> {
-  const session = await getSession();
-  if (!session?.user) {
-    throw new Error("UNAUTHORIZED");
-  }
-  return session;
-}
-
-export function getSessionRole(session: Session): Role | null {
-  const role = (session.user as typeof session.user & { role?: Role | null }).role;
-  return role ?? null;
-}
-
-export async function requireRole(...roles: Role[]) {
-  const session = await requireSession();
-  const role = getSessionRole(session);
-  if (!role || !roles.includes(role)) {
-    throw new Error("FORBIDDEN");
-  }
-  return { session, role };
+/** For pages. Signed-out visitors go to the login page; other roles get "page not found". */
+export async function requireViewer(...roles: Role[]): Promise<Viewer> {
+  const viewer = await getViewer();
+  if (!viewer) return redirect({ href: "/login", locale: await getLocale() });
+  if (roles.length && !roles.includes(viewer.role)) notFound();
+  return viewer;
 }
