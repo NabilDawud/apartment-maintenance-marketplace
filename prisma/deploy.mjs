@@ -10,8 +10,11 @@ if (VERCEL_ENV !== "production") {
   console.error("DATABASE_URL_UNPOOLED is missing. Migrations need Neon's direct address, the one without -pooler.");
   process.exitCode = 1;
 } else {
+  // Neon's free databases sleep when nobody uses them. Waking up can take longer than the 5 seconds Prisma waits by itself.
+  const url = new URL(DATABASE_URL_UNPOOLED);
+  url.searchParams.set("connect_timeout", "30");
   const { status } = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {
-    env: { ...process.env, DATABASE_URL: DATABASE_URL_UNPOOLED },
+    env: { ...process.env, DATABASE_URL: url.href },
     stdio: "inherit",
   });
   if (status !== 0) {

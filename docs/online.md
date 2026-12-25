@@ -30,6 +30,8 @@ So before you merge a migration:
 
 ## When a migration fails
 
+Does the log say `P1001`? Then the build could not reach the database, and nothing has changed. Neon's free plan lets a database sleep when nobody uses it, so the build waits up to 30 seconds for it. If that was not enough, open the live site once and deploy the same version again. The steps below are only for a migration that failed itself.
+
 PostgreSQL undoes the whole migration, so the data is as it was. Prisma remembers the failure and refuses every later deployment. Correct the file, tell Prisma about it from your own computer with `DATABASE_URL` set to the direct address, and deploy again:
 
 ```sh
