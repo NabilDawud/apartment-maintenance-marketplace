@@ -1,5 +1,6 @@
 import type { Prisma, UnitType } from "@prisma/client";
 import { compareLabels } from "@/domain/facade";
+import { FINISHED } from "@/domain/request-flow";
 import { managedUnits, assertRole, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { openRequests, type RequestRow } from "./requests";
@@ -35,6 +36,15 @@ function byBuilding(units: (FacadeUnit & { building: { id: string; name: string 
 }
 
 const byLabel = (a: { label: string }, b: { label: string }) => compareLabels(a.label, b.label);
+/** What is still open when somebody moves out. */
+const stillOpen = { where: { status: { notIn: FINISHED } }, select: { id: true, title: true }, orderBy: { createdAt: "asc" } } satisfies Prisma.Tenancy$requestsArgs;
+/** The people who rent a unit now. */
+const currentTenants = {
+  where: { endedAt: null },
+  select: { id: true, startedAt: true, tenant: { select: { name: true } }, requests: stillOpen },
+  orderBy: { startedAt: "asc" },
+} satisfies Prisma.Unit$tenanciesArgs;
+
 const unitFields = { id: true, label: true, type: true, floor: true } as const;
 
 // Who answers a request to join: the unit's owner decides about tenants, the building's owner about unit owners.
@@ -68,7 +78,7 @@ export async function ownerBuildings(viewer: Viewer, rows?: RequestRow[]) {
         _count: askingCount(viewer),
         joinCode: true,
         building: { select: { id: true, name: true, address: true, canManageUnitRequests: true } },
-        tenancies: { where: { endedAt: null }, select: { id: true, startedAt: true, tenant: { select: { name: true } } }, orderBy: { startedAt: "asc" } },
+        tenancies: currentTenants,
       },
     }),
   ]);
@@ -106,7 +116,7 @@ export async function buildingDetails(viewer: Viewer, buildingId: string) {
             joinCode: true,
             ownerId: true,
             owner: { select: { name: true } },
-            tenancies: { where: { endedAt: null }, select: { id: true, startedAt: true, tenant: { select: { name: true } } }, orderBy: { startedAt: "asc" } },
+            tenancies: currentTenants,
           },
         },
       },
@@ -166,6 +176,7 @@ export async function tenantUnits(viewer: Viewer) {
       select: {
         id: true,
         startedAt: true,
+        requests: stillOpen,
         unit: { select: { ...unitFields, owner: { select: { name: true } }, building: { select: { id: true, name: true, address: true } } } },
       },
     }),

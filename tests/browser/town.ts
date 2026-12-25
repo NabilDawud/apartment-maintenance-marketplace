@@ -2,7 +2,7 @@ import type { Unit } from "@prisma/client";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { hideComment, hideRating, suspendWorker, switchOff } from "@/server/services/people";
-import { askToJoin, decideOwnership } from "@/server/services/memberships";
+import { askToJoin, decideOwnership, endTenancy } from "@/server/services/memberships";
 import { sendOfferMessage, submitOffer } from "@/server/services/offers";
 import { addUnits, createBuilding } from "@/server/services/properties";
 import { addComment, closeRequest, createRequest } from "@/server/services/requests";
@@ -116,10 +116,25 @@ export async function town() {
 
   const invited = await ask(await report(homes.a01, "Blocked shower drain in the guest bathroom"));
 
+  // This tenant moved out while two repairs were not finished.
+  const former = await person("TENANT", "Noor al-Din Abd al-Rahman");
+  const flat = await unit(hope.id, "1");
+  await joinUnit(owner, former, flat);
+  const moved = await db.tenancy.findFirstOrThrow({ where: { tenantId: former.id } });
+  async function leaveBehind(title: string) {
+    const { id } = await createRequest(former, { tenancyId: moved.id, categoryId: categories.PLUMBING, title, description: "It is behind the washing machine.", urgency: "NORMAL" });
+    await choose(id, worker);
+    await startWork(worker, id);
+    return id;
+  }
+  const [checking, running] = [await leaveBehind("Water under the washing machine"), await leaveBehind("باب الشرفة لا يغلق جيدًا")];
+  await finishWork(worker, checking, null);
+  await endTenancy(former, moved.id);
+
   return {
-    people: { admin, owner, landlord, tenant, worker },
+    people: { admin, owner, landlord, tenant, former, worker },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
   };
 }
 

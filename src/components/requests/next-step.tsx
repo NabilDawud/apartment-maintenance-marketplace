@@ -22,6 +22,8 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
   const open = isOpen(request.status);
   const ended = request.feed.findLast((item) => item.kind === "event" && (item.action === "REQUEST_CANCELLED" || item.action === "REQUEST_REJECTED"));
   const key = `explain.${viewer.role}.${request.step}` as "explain.OWNER.confirmWork";
+  // This step is explained by what the tenant does next.
+  const isExplained = open && t.has(key) && !(request.movedOutAt && request.step === "finishWork");
   const finishedOn = request.times.confirming ? formatDate(request.times.confirming, locale) : "";
   return (
     <section className={`rounded-control border p-5 sm:p-7 ${request.mine ? "border-lamp bg-lamp-wash" : "border-line bg-white"}`}>
@@ -29,7 +31,8 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
         <Light state={request.mine ? "lit" : open ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
         <div className="min-w-0 flex-1">
           <h2 className="text-section">{stepText(request)}</h2>
-          {open && t.has(key) && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn, worker: isolate(request.workerName ?? "") } as never)}</p>}
+          {request.movedOutAt && <MovedOut request={request} viewer={viewer} movedOutAt={request.movedOutAt} />}
+          {isExplained && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn, worker: isolate(request.workerName ?? "") } as never)}</p>}
           {request.work?.isDayPassed && request.can.comment && request.step !== "lateStart" && request.step !== "workerGone" && <p className="mt-1.5 max-w-prose font-medium">{t("request.dayPassed")}</p>}
           {request.work?.isSuspended && <p className="mt-1.5 max-w-prose font-medium">{t("request.workerSuspended", { worker: isolate(request.work.workerName) })}</p>}
           {ended?.kind === "event" && ended.reason && (
@@ -42,6 +45,21 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
       </div>
       {children && <div className="mt-6 rounded-control bg-white p-5 sm:p-6">{children}</div>}
     </section>
+  );
+}
+
+/** Says that the tenant is gone, and what that changes for this person. */
+function MovedOut({ request, viewer, movedOutAt }: { request: RequestDetails; viewer: Viewer; movedOutAt: Date }) {
+  const t = useTranslations("request");
+  const date = formatDate(movedOutAt, useLocale());
+  const { can, step } = request;
+  const willCheck = viewer.role === "OWNER" && step !== "tenantGone" && step !== "closeRequest";
+  return (
+    <p className="mt-1.5 max-w-prose font-medium">
+      {viewer.role === "TENANT" ? t("movedOutTENANT", { date }) : t("movedOut", { tenant: isolate(request.tenantName), date })}
+      {willCheck && ` ${t("movedOutOWNER")}`}
+      {(can.start || can.finish) && ` ${t("movedOutWORKER")}`}
+    </p>
   );
 }
 
@@ -58,7 +76,7 @@ function Actions({ request }: { request: RequestDetails }) {
   }
   if (can.finish) {
     return (
-      <ActionDialog className="mt-5" label={t("finish")} look="primary" title={t("finishTitle")} text={t("finishText")} action={finishWork} fields={{ requestId }} submit={t("finish")}>
+      <ActionDialog className="mt-5" label={t("finish")} look="primary" title={t(request.movedOutAt ? "finishTitleOwner" : "finishTitle")} text={t(request.movedOutAt ? "finishTextOwner" : "finishText")} action={finishWork} fields={{ requestId }} submit={t("finish")}>
         <TextArea name="notes" label={t("finishNotes")} hint={t("finishNotesHint")} optional rows={3} maxLength={limits.notes} />
       </ActionDialog>
     );

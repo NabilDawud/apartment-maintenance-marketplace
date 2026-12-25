@@ -11,6 +11,7 @@ import { ActionDialog } from "../ui/dialog";
 import { Plate } from "../ui/marks";
 import { Rows } from "../ui/rows";
 import { JoinForm } from "./join-form";
+import { StillOpen } from "./still-open";
 
 export async function TenantProperties({ viewer }: { viewer: Viewer }) {
   const [t, home, requests, locale, { tenancies, pending }] = await Promise.all([getTranslations("properties"), getTranslations("home"), getTranslations("requests"), getLocale(), tenantUnits(viewer)]);
@@ -18,7 +19,7 @@ export async function TenantProperties({ viewer }: { viewer: Viewer }) {
     <Page title={t(tenancies.length > 1 ? "tenantTitleMany" : "tenantTitle")}>
       {tenancies.length > 0 && (
         <ul className="mb-12 grid gap-4">
-          {tenancies.map(({ id, unit, startedAt }) => (
+          {tenancies.map(({ id, unit, startedAt, requests: open }) => (
             <li key={id} className="flex flex-wrap items-start justify-between gap-6 rounded-control border border-line bg-white p-5 sm:p-7">
               <div className="flex min-w-0 flex-wrap items-start gap-5">
                 <Plate>{unit.label}</Plate>
@@ -46,7 +47,9 @@ export async function TenantProperties({ viewer }: { viewer: Viewer }) {
                   fields={{ tenancyId: id }}
                   submit={t("leave")}
                   submitLook="danger"
-                />
+                >
+                  {open.length > 0 && <StillOpen requests={open} text={t("leaveOpen")} />}
+                </ActionDialog>
               </div>
             </li>
           ))}

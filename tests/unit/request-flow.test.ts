@@ -29,7 +29,7 @@ describe("whose turn it is", () => {
     ["it is switched off after the work", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, job: { chosenAt: now, plannedFor: null, isGone: true } }), "tenant", "confirmWork"],
     ["the worker says it is finished", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now }), "tenant", "confirmWork"],
     ["the tenant has not answered for 3 days", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: new Date("2026-12-21T11:00:00Z") }), "manager", "closeWithoutAnswer"],
-    ["the tenant has moved out", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenancyEnded: true }), "manager", "closeWithoutAnswer"],
+    ["the tenant has moved out", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenancyEnded: true }), "manager", "tenantGone"],
     ["the tenant confirmed", state({ status: "TENANT_CONFIRMED" }), "manager", "closeRequest"],
     ["it is closed", state({ status: "CLOSED" }), "nobody", "closed"],
     ["it was cancelled", state({ status: "CANCELLED" }), "nobody", "cancelled"],

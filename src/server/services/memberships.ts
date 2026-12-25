@@ -1,9 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { normalizeCode } from "@/domain/codes";
 import { DomainError } from "@/domain/errors";
+import { FINISHED } from "@/domain/request-flow";
 import { assertRole, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
-import { notify } from "@/server/events";
+import { notify, recordEvent } from "@/server/events";
 
 export type Decision = "APPROVED" | "REJECTED";
 
@@ -74,10 +75,19 @@ export async function decideMembership(viewer: Viewer, requestId: string, decisi
     if (!count) throw new DomainError("ALREADY_DECIDED");
     if (decision === "APPROVED") {
       const active = await tx.tenancy.count({ where: { tenantId: request.tenantId, unitId: request.unitId, endedAt: null } });
-      if (!active) await tx.tenancy.create({ data: { tenantId: request.tenantId, unitId: request.unitId, membershipReqId: request.id } });
+      if (!active) {
+        const tenancy = await tx.tenancy.create({ data: { tenantId: request.tenantId, unitId: request.unitId, membershipReqId: request.id } });
+        await bringRequestsBack(tx, tenancy);
+      }
     }
     await notify(tx, request.tenantId, "membershipDecided", request.id, { ...namesOf(request.unit), decision });
   });
+}
+
+/** Somebody who comes back lives there again, so their open requests are theirs to answer. Nothing else about them changes. */
+async function bringRequestsBack(tx: Tx, { id: tenancyId, tenantId, unitId }: { id: string; tenantId: string; unitId: string }) {
+  const open = await tx.maintenanceRequest.findMany({ where: { tenantId, unitId, status: { notIn: FINISHED } }, select: { id: true, updatedAt: true } });
+  for (const { id, updatedAt } of open) await tx.maintenanceRequest.update({ where: { id }, data: { tenancyId, updatedAt } });
 }
 
 async function rejectWaitingOwners(tx: Tx, viewer: Viewer, unit: Prisma.UnitWhereInput) {
@@ -105,7 +115,7 @@ export async function decideOwnership(viewer: Viewer, requestId: string, decisio
   await db.$transaction(async (tx) => {
     const request = await tx.unitOwnershipRequest.findFirst({
       where: { id: requestId, unit: { building: { ownerId: viewer.id } } },
-      include: { unit: { include: { building: { select: { name: true } } } } },
+      include: { applicant: { select: { name: true } }, unit: { include: { building: { select: { name: true } } } } },
     });
     if (!request) throw new DomainError("NOT_FOUND");
     const names = namesOf(request.unit);
@@ -119,12 +129,14 @@ export async function decideOwnership(viewer: Viewer, requestId: string, decisio
       await rejectWaitingOwners(tx, viewer, { id: request.unitId });
       const before = request.unit.ownerId;
       if (before !== viewer.id) await notify(tx, before, "unitMoved", request.id, names);
+      const tenants = await tx.tenancy.findMany({ where: { unitId: request.unitId, endedAt: null }, select: { tenantId: true } });
+      await notify(tx, tenants.map(({ tenantId }) => tenantId), "unitOwnerChanged", request.id, { ...names, personName: request.applicant.name });
     }
     await notify(tx, request.applicantId, "unitOwnershipDecided", request.id, { ...names, decision });
   });
 }
 
-/** The unit's owner records that a tenant moved out, or the tenant leaves. Open requests stay with the unit. */
+/** The unit's owner records that a tenant moved out, or the tenant leaves. Open requests stay open, and say so. */
 export async function endTenancy(viewer: Viewer, tenancyId: string) {
   assertRole(viewer, "OWNER", "TENANT");
   await db.$transaction(async (tx) => {
@@ -135,6 +147,8 @@ export async function endTenancy(viewer: Viewer, tenancyId: string) {
     if (!tenancy) throw new DomainError("NOT_FOUND");
     const { count } = await tx.tenancy.updateMany({ where: { id: tenancyId, endedAt: null }, data: { endedAt: new Date(), endedById: viewer.id } });
     if (!count) throw new DomainError("ALREADY_DECIDED");
+    const open = await tx.maintenanceRequest.findMany({ where: { tenancyId, status: { notIn: FINISHED } }, select: { id: true } });
+    for (const { id } of open) await recordEvent(tx, viewer.id, id, "TENANT_MOVED_OUT");
     const names = { ...namesOf(tenancy.unit), actorName: viewer.name };
     if (viewer.role === "OWNER") await notify(tx, tenancy.tenantId, "tenancyEnded", tenancy.id, names);
     else await notify(tx, tenancy.unit.ownerId, "tenantLeft", tenancy.id, names);
