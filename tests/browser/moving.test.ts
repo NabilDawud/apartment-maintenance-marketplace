@@ -3,7 +3,8 @@ import en from "@/messages/en.json";
 import { db } from "@/server/db";
 import { endTenancy } from "@/server/services/memberships";
 import { createRequest } from "@/server/services/requests";
-import { home, person, repair } from "../integration/world";
+import { home, joinUnit, person, repair, trade } from "../integration/world";
+import { layoutProblems } from "./layout";
 import { sentence, visit } from "./visit";
 
 test("a tenant reads what happens to open requests, leaves, and the owner checks the repair", async () => {
@@ -69,4 +70,43 @@ test("a tenant opens the notification about the new owner and finds the name", a
   await living.waitForURL("**/properties");
   await living.getByText(sentence("Owner: Samira")).waitFor();
   await living.getByText(building.name).first().waitFor();
+});
+
+test("the next tenant reads that the problem may be known already, and the owner sees both requests", async () => {
+  const { owner, tenant, tenancy, unit, secondUnit, category, request } = await repair("working");
+  await endTenancy(tenant, tenancy.id);
+  await trade();
+  const next = await person("TENANT", "Next");
+  for (const place of [unit, secondUnit]) await joinUnit(owner, next, place);
+
+  const reporting = await visit(next, `/requests/new?unit=${secondUnit.id}`);
+  const note = reporting.getByRole("status").filter({ hasText: "An earlier tenant" });
+  const choose = (label: string) => reporting.getByRole("radio", { name: sentence(label) }).check();
+  await reporting.locator(`input[value="${category.id}"]`).check();
+  expect(await note.count()).toBe(0);
+  await choose("Olive Tower, unit 1");
+  await note.getByText("Plumbing: An earlier tenant").waitFor();
+  expect(await reporting.locator("main").innerText()).not.toContain(request.title);
+  expect(await reporting.content()).not.toContain(request.title);
+  await choose("Olive Tower, unit 2");
+  await note.waitFor({ state: "detached" });
+  await choose("Olive Tower, unit 1");
+  await note.waitFor();
+  expect(await layoutProblems(reporting)).toEqual([]);
+
+  // It is only a note: the report can be sent as always.
+  await reporting.evaluate(() => (document.documentElement.style.fontSize = ""));
+  await reporting.setViewportSize({ width: 1280, height: 800 });
+  await reporting.getByLabel(en.report.name).fill("Dripping tap");
+  await reporting.getByLabel(en.report.description).fill("It drips all night");
+  await reporting.getByRole("button", { name: en.report.send }).click();
+  await reporting.getByText(en.success.requestSent).waitFor();
+
+  const second = await db.maintenanceRequest.findFirstOrThrow({ where: { tenantId: next.id } });
+  const owning = await visit(owner, `/requests/${second.id}`);
+  await owning.getByText(en.request.alsoOpenText).waitFor();
+  await owning.getByRole("link", { name: request.title }).click();
+  await owning.waitForURL(`**/requests/${request.id}`);
+  await owning.getByRole("heading", { level: 1, name: sentence(request.title) }).waitFor();
+  expect(await owning.getByText(en.request.alsoOpenText).count()).toBe(0);
 });

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import { ReportedBefore } from "@/components/requests/reported-before";
 import { Empty, Page } from "@/components/shell/page";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { limits } from "@/domain/limits";
 import { isolate, nameIn } from "@/i18n/names";
 import { createRequest } from "@/server/actions/requests";
 import { tenantUnits } from "@/server/queries/properties";
+import { reportedBefore } from "@/server/queries/requests";
 import { activeCategories } from "@/server/queries/workers";
 import { requireViewer } from "@/server/session";
 
@@ -18,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function ReportPage({ searchParams }: PageProps<"/[locale]/requests/new">) {
   const viewer = await requireViewer("TENANT");
-  const [query, t, requests, home, locale, { tenancies }, categories] = await Promise.all([
+  const [query, t, requests, home, locale, { tenancies }, categories, before] = await Promise.all([
     searchParams,
     getTranslations("report"),
     getTranslations("requests"),
@@ -26,6 +28,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/[locale]/
     getLocale(),
     tenantUnits(viewer),
     activeCategories(),
+    reportedBefore(viewer),
   ]);
   const back = { href: "/requests", label: requests("title") };
   const place = (unit: (typeof tenancies)[number]["unit"]) => requests("place", { building: isolate(unit.building.name), unit: isolate(unit.label) });
@@ -49,12 +52,15 @@ export default async function ReportPage({ searchParams }: PageProps<"/[locale]/
             choices={tenancies.map((tenancy) => ({ value: tenancy.id, label: place(tenancy.unit) }))}
           />
         )}
-        <ChoiceField
-          name="categoryId"
-          legend={t("category")}
-          columns="@2xs:grid-cols-2 @min-[40rem]:grid-cols-3"
-          choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} className="size-6 @max-sm:hidden" /> }))}
-        />
+        <div>
+          <ChoiceField
+            name="categoryId"
+            legend={t("category")}
+            columns="@2xs:grid-cols-2 @min-[40rem]:grid-cols-3"
+            choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} className="size-6 @max-sm:hidden" /> }))}
+          />
+          <ReportedBefore notes={categories.flatMap((category) => before.filter(({ categoryId }) => categoryId === category.id).map((found) => ({ ...found, text: t("reportedBefore", { trade: nameIn(locale, category) }) })))} />
+        </div>
         <TextField name="title" label={t("name")} hint={t("nameHint")} maxLength={limits.requestTitle} />
         <TextArea name="description" label={t("description")} hint={t("descriptionHint")} rows={5} maxLength={limits.description} />
         <CheckField name="urgent" label={t("urgent")} hint={t("urgentHint")} />

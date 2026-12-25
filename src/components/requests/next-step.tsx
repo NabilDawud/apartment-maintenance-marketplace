@@ -12,6 +12,7 @@ import { ActionDialog } from "../ui/dialog";
 import { TextArea } from "../ui/fields";
 import { Light } from "../ui/marks";
 import { ReplaceWorker } from "./end-job";
+import { RequestLinks } from "./request-links";
 import { useStepText } from "./rows";
 
 /** What happens next, and the button for it when it is this person's turn. */
@@ -43,6 +44,13 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
           <Actions request={request} />
         </div>
       </div>
+      {request.alsoOpen.length > 0 && (
+        <div className="mt-6 rounded-control bg-white p-5 sm:p-6">
+          <p className="font-medium">{t("request.alsoOpen", { count: request.alsoOpen.length })}</p>
+          <RequestLinks requests={request.alsoOpen} />
+          <p className="mt-3">{t("request.alsoOpenText")}</p>
+        </div>
+      )}
       {children && <div className="mt-6 rounded-control bg-white p-5 sm:p-6">{children}</div>}
     </section>
   );

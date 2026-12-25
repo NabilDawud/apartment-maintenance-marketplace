@@ -181,6 +181,31 @@ async function feedOf(viewer: Viewer, requestId: string, from?: Date): Promise<F
   ];
 }
 
+/**
+ * Where an earlier tenant left a request open: the units this tenant rents now, and the trades.
+ * Nothing else about those requests is for them.
+ */
+export async function reportedBefore(viewer: Viewer) {
+  assertRole(viewer, "TENANT");
+  const homes = await db.tenancy.findMany({ where: { tenantId: viewer.id, endedAt: null }, select: { id: true, unitId: true } });
+  const left = await db.maintenanceRequest.findMany({
+    where: { unitId: { in: homes.map(({ unitId }) => unitId) }, tenantId: { not: viewer.id }, status: { notIn: FINISHED }, tenancy: { endedAt: { not: null } } },
+    select: { unitId: true, categoryId: true },
+    distinct: ["unitId", "categoryId"],
+  });
+  return homes.flatMap((home) => left.filter(({ unitId }) => unitId === home.unitId).map(({ categoryId }) => ({ tenancyId: home.id, categoryId })));
+}
+
+/** Other open requests of the same unit and trade. Asked while the owner still decides whether this one is needed. */
+async function alsoOpen(viewer: Viewer, { id, status, unit, category }: Row) {
+  if (viewer.role !== "OWNER" || status !== "SUBMITTED") return [];
+  return db.maintenanceRequest.findMany({
+    where: { AND: [visibleRequests(viewer), { id: { not: id }, unitId: unit.id, categoryId: category.id, status: { notIn: FINISHED } }] },
+    select: { id: true, title: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
 type Step = { action: RequestEvent; at: Date | null | undefined };
 
 const jobTimes = { assignedAt: true, startedAt: true, completedAt: true, confirmedAt: true } satisfies Prisma.WorkOrderSelect;
@@ -313,9 +338,10 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   const isOwner = viewer.role === "OWNER";
   const isTenant = viewer.role === "TENANT";
   const isWorker = viewer.role === "WORKER";
-  const [round, feed, rounds, pastJobs] = await Promise.all([
+  const [round, feed, others, rounds, pastJobs] = await Promise.all([
     isOwner ? openRound(viewer, requestId) : null,
     feedOf(viewer, requestId, isWorker ? order.assignedAt : undefined),
+    alsoOpen(viewer, found),
     db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
     isWorker ? [] : db.workOrder.findMany({ where: { requestId, endedAt: { not: null } }, orderBy: { assignedAt: "asc" }, select: jobTimes }),
   ]);
@@ -341,6 +367,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
     /** Since when nobody waits for the tenant any more. It no longer matters when the request is finished. */
     movedOutAt: isOpen(status) ? movedOutAt : null,
     building: found.unit.building,
+    alsoOpen: others,
     round,
     feed: [reported, ...[...feed, ...earlier].sort((a, b) => a.at.getTime() - b.at.getTime())],
     times: {
