@@ -7,7 +7,7 @@ import { openNotification } from "@/server/services/notifications";
 import { cancelRequest, closeRequest, rejectRequest } from "@/server/services/requests";
 import { confirmWork, finishWork, rateWorker, sendBackWork, startWork } from "@/server/services/work";
 import { reviewProfile, submitProfile } from "@/server/services/workers";
-import { days, person, refused, repair, statusOf, told, worker } from "./world";
+import { days, person, refused, repair, statusOf, told, trade, worker } from "./world";
 
 describe("doing the work", () => {
   test("every step is recorded with its time, and the right people hear about it", async () => {
@@ -40,6 +40,16 @@ describe("doing the work", () => {
     await refused(closeRequest(owner, request.id), "REQUEST_CHANGED");
     await startWork(plumber, request.id);
     await refused(startWork(plumber, request.id), "REQUEST_CHANGED");
+  });
+
+  test("a planned day that has passed is marked until the work starts", async () => {
+    const { tenant, plumber, request } = await repair("chosen");
+    const work = async () => (await requestDetails(tenant, request.id))?.work;
+    expect(await work()).toMatchObject({ date: expect.any(Date), isDayPassed: false });
+    await db.workOrder.update({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
+    expect(await work()).toMatchObject({ date: expect.any(Date), isDayPassed: true });
+    await startWork(plumber, request.id);
+    expect(await work()).toMatchObject({ isDayPassed: false });
   });
 
   test("unfinished work goes back to the worker with a reason", async () => {
@@ -129,6 +139,70 @@ describe("reviewing workers", () => {
     expect(await db.workerProfile.findUnique({ where: { id: applicant.id } })).toMatchObject({ status: "CHANGES_REQUESTED", decisionReason: "Add your licence number" });
     expect(await told(applicant)).toEqual(["workerProfileReviewed"]);
     await refused(reviewProfile(admin, applicant.id, 2, "APPROVED", null), "PROFILE_CHANGED");
+  });
+});
+
+describe("the profile of an approved worker", () => {
+  async function approved() {
+    const { category } = await repair();
+    const viewer = await worker(category.id, "Approved");
+    const { areaId } = await db.workerServiceArea.findFirstOrThrow({ where: { workerId: viewer.id } });
+    const saved = { bio: "Ten years of plumbing", yearsOfExperience: 10, categoryIds: [category.id], areaIds: [areaId] };
+    const profile = () => db.workerProfile.findUniqueOrThrow({ where: { id: viewer.id }, select: { status: true, currentRevision: true } });
+    return { viewer, saved, profile };
+  }
+
+  test("sent without a change, stays approved, and nobody is asked to check it", async () => {
+    const { viewer, saved, profile } = await approved();
+    const admin = await person("SUPER_ADMIN");
+    expect(await submitProfile(viewer, saved)).toBe(false);
+    // Saved by an older version, with the line ends of the browser.
+    await db.workerProfile.update({ where: { id: viewer.id }, data: { bio: "Ten years\r\nof plumbing " } });
+    expect(await submitProfile(viewer, { ...saved, bio: "Ten years\nof plumbing" })).toBe(false);
+    expect(await profile()).toEqual({ status: "APPROVED", currentRevision: 1 });
+    expect(await db.workerSubmission.count({ where: { workerId: viewer.id } })).toBe(1);
+    expect(await db.notification.count({ where: { recipientId: admin.id, resourceId: { startsWith: viewer.id } } })).toBe(0);
+  });
+
+  test("stays approved when it is sent without a change after a trade and an area were switched off", async () => {
+    const { viewer, saved, profile } = await approved();
+    const [oldTrade, { areaId: oldArea }] = [await trade(), await db.workerServiceArea.findFirstOrThrow({ where: { workerId: (await worker(saved.categoryIds[0], "Elsewhere")).id } })];
+    await db.workerCategory.create({ data: { workerId: viewer.id, categoryId: oldTrade.id, yearsOfExperience: 10 } });
+    await db.workerServiceArea.create({ data: { workerId: viewer.id, areaId: oldArea } });
+    await db.serviceCategory.update({ where: { id: oldTrade.id }, data: { isActive: false } });
+    await db.serviceArea.update({ where: { id: oldArea }, data: { isActive: false } });
+    // The form offers only what is switched on.
+    expect(await submitProfile(viewer, saved)).toBe(false);
+    expect(await profile()).toEqual({ status: "APPROVED", currentRevision: 1 });
+  });
+
+  test("sent with a change, is checked again, but the same change is not sent twice", async () => {
+    const { viewer, saved, profile } = await approved();
+    const admin = await person("SUPER_ADMIN");
+    for (const change of [{ bio: "Also heating" }, { bio: null }, { yearsOfExperience: 11 }, { categoryIds: [(await trade()).id, ...saved.categoryIds] }]) {
+      const before = await profile();
+      expect(await submitProfile(viewer, { ...saved, ...change })).toBe(true);
+      expect(await profile()).toEqual({ status: "PENDING_REVIEW", currentRevision: before.currentRevision + 1 });
+    }
+    expect(await submitProfile(viewer, { ...saved, bio: "The last version" })).toBe(true);
+    const { currentRevision } = await profile();
+    expect(await submitProfile(viewer, { ...saved, bio: "The last version" })).toBe(false);
+    await reviewProfile(admin, viewer.id, currentRevision, "CHANGES_REQUESTED", "Which licence?");
+    // The administrator asked for something. Sending the same again is then an answer.
+    expect(await submitProfile(viewer, { ...saved, bio: "The last version" })).toBe(true);
+  });
+
+  test("can be opened by owners who have an offer from the worker, without the text that is still being checked", async () => {
+    const { owner, tenant, plumber, category, request } = await repair("offered");
+    const { areaId } = await db.workerServiceArea.findFirstOrThrow({ where: { workerId: plumber.id } });
+    expect(await workerPage(owner, plumber.id)).toMatchObject({ name: "Plumber", isAvailable: true, bio: "Ten years of plumbing" });
+    await submitProfile(plumber, { bio: "UNCHECKED", yearsOfExperience: 40, categoryIds: [category.id], areaIds: [areaId] });
+    expect(await workerPage(owner, plumber.id)).toMatchObject({ name: "Plumber", isAvailable: false, bio: null, years: 0, categories: [], areas: [], reviews: [] });
+    for (const viewer of [tenant, await person("OWNER"), await person("SUPER_ADMIN")]) expect(await workerPage(viewer, plumber.id)).toBeNull();
+    const link = async () => (await requestDetails(owner, request.id))?.round?.offers[0].hasPage;
+    expect(await link()).toBe(true);
+    await db.user.update({ where: { id: plumber.id }, data: { isActive: false } });
+    expect(await link()).toBe(false);
   });
 });
 

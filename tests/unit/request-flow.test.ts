@@ -4,13 +4,18 @@ import { canCloseWithoutAnswer, isOpen, nextStep, stageOf, stages, type FlowStat
 
 const now = new Date("2026-12-24T12:00:00Z");
 const state = (over: Partial<FlowState>): FlowState => ({ status: "SUBMITTED", tender: null, completedAt: null, tenancyEnded: false, ...over });
-const tender = (over = {}) => ({ offers: 0, deadline: null, ...over });
+const tender = (over: Partial<NonNullable<FlowState["tender"]>> = {}) => ({ offers: 0, lapsedOffers: 0, canAnswer: true, isPublic: false, deadline: null, ...over });
 
 describe("whose turn it is", () => {
   test.each<[string, FlowState, string, string]>([
     ["a new request", state({}), "manager", "findWorker"],
     ["offers are open, none yet", state({ status: "PROCUREMENT", tender: tender() }), "workers", "sendOffers"],
     ["an offer has arrived", state({ status: "PROCUREMENT", tender: tender({ offers: 1 }) }), "manager", "chooseOffer"],
+    ["one offer can be chosen, another one can't", state({ status: "PROCUREMENT", tender: tender({ offers: 1, lapsedOffers: 1 }) }), "manager", "chooseOffer"],
+    ["the only offer can't be chosen any more", state({ status: "PROCUREMENT", tender: tender({ lapsedOffers: 1 }) }), "manager", "lapsedOffers"],
+    ["everyone who was asked has declined", state({ status: "PROCUREMENT", tender: tender({ canAnswer: false }) }), "manager", "inviteOthers"],
+    ["nobody in the trade can send an offer", state({ status: "PROCUREMENT", tender: tender({ canAnswer: false, isPublic: true }) }), "manager", "noWorkers"],
+    ["the deadline passed, and the only offer can't be chosen", state({ status: "PROCUREMENT", tender: tender({ lapsedOffers: 1, deadline: new Date("2026-12-23") }) }), "manager", "noOffers"],
     ["the deadline passed without offers", state({ status: "PROCUREMENT", tender: tender({ deadline: new Date("2026-12-23") }) }), "manager", "noOffers"],
     ["the owner stopped taking offers", state({ status: "PROCUREMENT" }), "manager", "findWorker"],
     ["a worker was chosen", state({ status: "ASSIGNED" }), "worker", "startWork"],

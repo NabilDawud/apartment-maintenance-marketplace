@@ -6,7 +6,7 @@ export function HomeBand({ title, text, children, scene }: { title: string; text
   return (
     <section className="dusk relative overflow-hidden border-b-8 border-wall-deep">
       <Skyline />
-      <div className="relative mx-auto grid max-w-6xl gap-x-12 gap-y-8 px-5 pt-8 sm:px-8 lg:min-h-80 lg:grid-cols-[minmax(0,1fr)_minmax(0,auto)] lg:pt-12">
+      <div className="relative mx-auto grid max-w-6xl gap-x-12 gap-y-8 px-5 pt-8 sm:px-8 lg:min-h-80 lg:grid-cols-[minmax(min(42%,22rem),1fr)_minmax(0,auto)] lg:pt-12">
         <div className="lg:pb-20">
           <h1 className="max-w-[14em] text-title">{title}</h1>
           {text && <div className="mt-2 max-w-prose">{text}</div>}

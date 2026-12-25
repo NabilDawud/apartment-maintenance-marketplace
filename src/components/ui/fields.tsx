@@ -189,26 +189,27 @@ type ChoiceProps = {
   /** One answer (radio buttons) or several (checkboxes). */
   many?: boolean;
   defaultValue?: string | string[];
+  /** Depends on the room for the choices (`@lg:`), not on the screen: the same field stands in wide and narrow places. */
   columns?: string;
   onChange?: (value: string) => void;
   error?: string | null;
 };
 
 /** Choices as large targets: easier to press on a phone than a drop-down list. */
-export function ChoiceField({ name, legend, hint, choices, many, defaultValue, columns = "sm:grid-cols-2", onChange, error: outerError }: ChoiceProps) {
+export function ChoiceField({ name, legend, hint, choices, many, defaultValue, columns = "@md:grid-cols-2", onChange, error: outerError }: ChoiceProps) {
   const id = useId();
   const formError = useError(name);
   const error = outerError ?? formError;
   const chosen = [defaultValue ?? []].flat();
   return (
-    <fieldset className="grid gap-1" aria-describedby={describedBy(id, hint, error)}>
+    <fieldset className="@container grid gap-1" aria-describedby={describedBy(id, hint, error)}>
       <legend className="font-medium">{legend}</legend>
       <Hint id={id}>{hint}</Hint>
       <div className={`mt-1 grid gap-2.5 ${columns}`}>
         {choices.map((choice) => (
           <label
             key={choice.value}
-            className="flex min-h-13 items-center gap-3 rounded-control border-[1.5px] border-field bg-white px-4 py-2.5 transition-colors hover:border-ink has-checked:border-plate has-checked:bg-plate-wash has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-plate"
+            className="flex min-h-13 items-center gap-3 rounded-control border-[1.5px] border-field bg-white px-4 py-2.5 transition-colors hover:border-ink has-checked:border-plate has-checked:bg-plate-wash @max-xs:px-3 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-plate"
           >
             <input
               type={many ? "checkbox" : "radio"}

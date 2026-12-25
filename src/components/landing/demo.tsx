@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState, type ReactNode } from "react";
 import { Building } from "../building/building";
 import { Button } from "../ui/button";
+import { Plate } from "../ui/marks";
 import type { Light } from "@/server/queries/properties";
 
 /** Three made-up repairs. Each step says who has to do something, and with it whether the window is lit. */
@@ -63,7 +64,7 @@ export function LandingHero({ children }: { children: ReactNode }) {
           ) : (
             <>
               <div className="flex items-start gap-4">
-                <span className="plate plate-sm">{chosen}</span>
+                <Plate>{chosen}</Plate>
                 <div className="min-w-0 flex-1">
                   <p className="font-display text-item font-bold">{t(`demo.${story.key}.title`)}</p>
                   <p className="mt-1">{t(`demo.${story.key}.s${(step + 1) as 1 | 2 | 3 | 4 | 5}`)}</p>

@@ -1,0 +1,106 @@
+import type { Unit } from "@prisma/client";
+import type { Viewer } from "@/server/access";
+import { db } from "@/server/db";
+import { askToJoin, decideOwnership } from "@/server/services/memberships";
+import { sendOfferMessage, submitOffer } from "@/server/services/offers";
+import { addUnits, createBuilding } from "@/server/services/properties";
+import { addComment, closeRequest, createRequest } from "@/server/services/requests";
+import { awardOffer, openTender } from "@/server/services/tenders";
+import { confirmWork, finishWork, rateWorker, startWork } from "@/server/services/work";
+import { reviewProfile, submitProfile } from "@/server/services/workers";
+import { days, joinUnit, offer, person } from "../integration/world";
+
+/** People, buildings and repairs with names of real length, in both languages: enough to fill every page. */
+export async function town() {
+  const categories = Object.fromEntries((await db.serviceCategory.findMany()).map((category) => [category.code, category.id]));
+  const areas = await db.serviceArea.findMany({ where: { code: { in: ["NORTH", "CENTER", "SOUTH"] } } });
+  const admin = await person("SUPER_ADMIN", "Administrator");
+  const owner = await person("OWNER", "Samira Haddad-Khoury");
+  const landlord = await person("OWNER", "عبد الرحيم المصري");
+  const tenant = await person("TENANT", "Mohammed Abu-Ghazaleh");
+
+  async function plumber(name: string, isApproved = true) {
+    const viewer = await person("WORKER", name);
+    const bio = "Licensed plumber. I bring my own tools and spare parts, and I clean up when the work is done.";
+    await submitProfile(viewer, { bio, yearsOfExperience: 12, categoryIds: [categories.PLUMBING, categories.HVAC, categories.APPLIANCES], areaIds: areas.map((area) => area.id) });
+    if (isApproved) await reviewProfile(admin, viewer.id, 1, "APPROVED", null);
+    return viewer;
+  }
+  const worker = await plumber("Abdulrahman Mustafa al-Natsheh");
+  const workers = [worker, await plumber("محمود عبد الفتاح القواسمي"), await plumber("Bethlehem Heating and Plumbing")];
+  await plumber("Yousef Barghouti", false);
+
+  async function building(name: string, address: string, area: string, labels: string[], floor: string | null) {
+    return createBuilding(owner, { name, address, area, canManageUnitRequests: true }, { labels, type: "APARTMENT", floor });
+  }
+  const olive = await building("Olive Tower", "12 Jaffa Street, opposite the post office", "Ramallah", ["A01", "A02", "A03"], "1");
+  await addUnits(owner, olive.id, { labels: ["Roof apartment"], type: "APARTMENT", floor: "roof" });
+  await addUnits(owner, olive.id, { labels: ["Shop 1", "Bakery"], type: "SHOP", floor: null });
+  const hope = await building("مبنى الأمل السكني", "شارع القدس، مقابل المدرسة الثانوية", "رام الله والبيرة", ["1", "2", "3", "الطابق الأرضي"], null);
+  await building("Cedar House Residence", "3 Sea Road", "Jenin", ["101", "102", "201", "202"], "2");
+  const unit = async (buildingId: string, label: string) => db.unit.findFirstOrThrow({ where: { buildingId, label } });
+
+  await askToJoin(landlord, (await unit(olive.id, "A02")).joinCode);
+  await decideOwnership(owner, (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id } })).id, "APPROVED");
+  const homes = { a01: await unit(olive.id, "A01"), a02: await unit(olive.id, "A02"), roof: await unit(olive.id, "Roof apartment"), three: await unit(hope.id, "3") };
+  for (const home of Object.values(homes)) await joinUnit(home.ownerId === landlord.id ? landlord : owner, tenant, home);
+  await askToJoin(await person("TENANT", "Fatima Zahra al-Husseini"), (await unit(hope.id, "الطابق الأرضي")).joinCode);
+
+  async function report(home: Unit, title: string) {
+    const tenancy = await db.tenancy.findFirstOrThrow({ where: { unitId: home.id, tenantId: tenant.id } });
+    const description = "It started last week and gets worse in the evening. We have put a bucket under it for now.";
+    return (await createRequest(tenant, { tenancyId: tenancy.id, categoryId: categories.PLUMBING, title, description, urgency: "URGENT" })).id;
+  }
+  async function ask(requestId: string, asker: Viewer = owner) {
+    await openTender(asker, { requestId, mode: "INVITED", workerIds: workers.map(({ id }) => id), brief: "Water drips from the bathroom ceiling. Second floor, there is a lift.", deadline: days(5) });
+    return (await db.procurement.findFirstOrThrow({ where: { requestId } })).id;
+  }
+  async function choose(requestId: string, chosen: Viewer) {
+    const tenderId = await ask(requestId);
+    await submitOffer(chosen, tenderId, offer({ totalAgorot: 1_234_550, duration: "One and a half days" }));
+    await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: tenderId } })).id, 1);
+  }
+
+  // Finished repairs give the workers their ratings.
+  const finished: string[] = [];
+  for (const [index, chosen] of workers.entries()) {
+    const id = await report(homes.a01, "Kitchen tap");
+    await choose(id, chosen);
+    await startWork(chosen, id);
+    await finishWork(chosen, id, "Replaced the tap and the hose.");
+    await confirmWork(tenant, id);
+    await closeRequest(owner, id);
+    await rateWorker(tenant, id, 5 - index, "Came on time, explained everything and left the kitchen clean.");
+    if (index < 2) await rateWorker(owner, id, 4, null);
+    finished.push(id);
+  }
+
+  const reported = await report(homes.three, "صوت مزعج من سخان الماء عند فتح الماء الساخن");
+  const offered = await report(homes.a01, "Water drips from the bathroom ceiling when it rains");
+  const tenderId = await ask(offered);
+  for (const [index, bidder] of workers.entries()) {
+    await submitOffer(bidder, tenderId, offer({ totalAgorot: 28_600 + index * 1_234_500, assumptions: "Spare parts are extra.", duration: "Two to three days" }));
+  }
+  const [first] = await db.offer.findMany({ where: { procurementId: tenderId, workerId: worker.id } });
+  await sendOfferMessage(owner, first.id, "Does the price include painting the ceiling afterwards?");
+  await db.offer.update({ where: { id: first.id }, data: { proposedDate: days(-1) } });
+
+  const waiting = await report(homes.roof, "Dishwasher leaves water on the floor");
+  await choose(waiting, worker);
+  await startWork(worker, waiting);
+  await finishWork(worker, waiting, "New inlet valve. Please run it once and look under the machine.");
+  await addComment(tenant, waiting, "It works again, but it is louder than before. Is that normal for a new valve?", "JOB_PARTICIPANTS");
+
+  const planned = await report(homes.a02, "Radiator in the living room stays cold");
+  await choose(planned, worker);
+  await db.workOrder.update({ where: { requestId: planned }, data: { schedule: days(-1).toISOString() } });
+  const invited = await ask(await report(homes.a01, "Blocked shower drain in the guest bathroom"));
+
+  return {
+    people: { admin, owner, landlord, tenant, worker },
+    /** For addresses such as `/properties/{olive}`. */
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, reported, offered, waiting, planned, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+  };
+}
+
+export type Town = Awaited<ReturnType<typeof town>>;

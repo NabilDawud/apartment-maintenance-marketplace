@@ -3,9 +3,20 @@ import type { RequestStatus } from "@prisma/client";
 /** What the next step depends on. `tender` is the round that is open now, if any. */
 export type FlowState = {
   status: RequestStatus;
-  tender: { offers: number; deadline: Date | null } | null;
+  tender: OpenTender | null;
   completedAt: Date | null;
   tenancyEnded: boolean;
+};
+
+type OpenTender = {
+  /** Offers that can be chosen now. */
+  offers: number;
+  /** Offers that can't: they expired, or their workers can't take jobs at the moment. */
+  lapsedOffers: number;
+  /** Whether there is a worker who can still send an offer. */
+  canAnswer: boolean;
+  isPublic: boolean;
+  deadline: Date | null;
 };
 
 export type Turn = "tenant" | "manager" | "worker" | "workers" | "nobody";
@@ -14,7 +25,10 @@ export type Step =
   | "findWorker"
   | "sendOffers"
   | "chooseOffer"
+  | "lapsedOffers"
   | "noOffers"
+  | "inviteOthers"
+  | "noWorkers"
   | "startWork"
   | "finishWork"
   | "confirmWork"
@@ -38,11 +52,15 @@ export function nextStep(state: FlowState, now = new Date()): { who: Turn; step:
   switch (state.status) {
     case "SUBMITTED":
       return { who: "manager", step: "findWorker" };
-    case "PROCUREMENT":
-      if (!state.tender) return { who: "manager", step: "findWorker" };
-      if (state.tender.offers > 0) return { who: "manager", step: "chooseOffer" };
-      if (state.tender.deadline && state.tender.deadline <= now) return { who: "manager", step: "noOffers" };
+    case "PROCUREMENT": {
+      const { tender } = state;
+      if (!tender) return { who: "manager", step: "findWorker" };
+      if (tender.offers > 0) return { who: "manager", step: "chooseOffer" };
+      if (tender.deadline && tender.deadline <= now) return { who: "manager", step: "noOffers" };
+      if (tender.lapsedOffers > 0) return { who: "manager", step: "lapsedOffers" };
+      if (!tender.canAnswer) return { who: "manager", step: tender.isPublic ? "noWorkers" : "inviteOthers" };
       return { who: "workers", step: "sendOffers" };
+    }
     case "ASSIGNED":
       return { who: "worker", step: "startWork" };
     case "IN_PROGRESS":

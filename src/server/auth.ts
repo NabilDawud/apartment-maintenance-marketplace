@@ -2,6 +2,7 @@ import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
 import { MAX_NAME, PASSWORD_LENGTH } from "@/domain/account";
+import { cleanName } from "@/domain/text";
 import { db } from "./db";
 
 /** What people can choose when they register. Administrators are created with `npm run db:provision-admin`. */
@@ -35,7 +36,7 @@ export const authOptions = {
     user: {
       create: {
         before: async (user, context) => {
-          const name = String(user.name ?? "").trim();
+          const name = cleanName(String(user.name ?? ""));
           if (!name || name.length > MAX_NAME) throw new APIError("BAD_REQUEST", { code: "INVALID_NAME", message: "Invalid name" });
           const role = context?.body?.role;
           return {

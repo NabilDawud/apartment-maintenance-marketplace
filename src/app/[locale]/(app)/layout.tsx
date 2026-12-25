@@ -4,11 +4,12 @@ import { LogOutButton } from "@/components/shell/log-out";
 import { Logo } from "@/components/shell/logo";
 import { BottomMenu, SideMenu, TopLinks } from "@/components/shell/navigation";
 import { unreadCount } from "@/server/queries/notifications";
+import { hasSeveralUnits } from "@/server/queries/properties";
 import { requireViewer } from "@/server/session";
 
 export default async function AppLayout({ children }: LayoutProps<"/[locale]">) {
   const viewer = await requireViewer();
-  const [unread, t, roles] = await Promise.all([unreadCount(viewer), getTranslations("ui"), getTranslations("roles")]);
+  const [unread, manyUnits, t, roles] = await Promise.all([unreadCount(viewer), hasSeveralUnits(viewer), getTranslations("ui"), getTranslations("roles")]);
   return (
     <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
       <a href="#content" className="fixed start-4 top-2 z-50 -translate-y-20 rounded-control bg-ink px-4 py-2 font-medium text-white opacity-0 focus:translate-y-0 focus:opacity-100">
@@ -23,10 +24,10 @@ export default async function AppLayout({ children }: LayoutProps<"/[locale]">) 
           <Logo href="/dashboard" />
         </div>
         <div className="mt-6 flex-1">
-          <SideMenu role={viewer.role} unread={unread} />
+          <SideMenu role={viewer.role} manyUnits={manyUnits} unread={unread} />
         </div>
         <div className="mt-6 border-t border-line pt-4">
-          <p className="truncate px-4 font-medium">
+          <p className="px-4 font-medium leading-snug">
             <bdi>{viewer.name}</bdi>
           </p>
           <p className="px-4 text-sm text-muted">{roles(viewer.role)}</p>
@@ -39,7 +40,7 @@ export default async function AppLayout({ children }: LayoutProps<"/[locale]">) 
       <main id="content" tabIndex={-1} className="min-h-dvh min-w-0 pb-20 outline-none lg:pb-0">
         {children}
       </main>
-      <BottomMenu role={viewer.role} />
+      <BottomMenu role={viewer.role} manyUnits={manyUnits} />
     </div>
   );
 }

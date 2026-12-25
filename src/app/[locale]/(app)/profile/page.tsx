@@ -46,7 +46,7 @@ export default async function ProfilePage() {
       {status !== "SUSPENDED" && (
         <Panel className="mt-6">
           {status === "APPROVED" && <p className="mb-6 text-muted">{t("again")}</p>}
-          <ActionForm action={submitProfile} keep className="grid gap-7">
+          <ActionForm action={submitProfile} keep ask={status === "APPROVED" ? { title: t("againTitle"), text: t("again"), submit: t("send") } : undefined} className="grid gap-7">
             <ChoiceField
               name="categoryIds"
               legend={t("trades")}
@@ -54,7 +54,7 @@ export default async function ProfilePage() {
               defaultValue={profile?.categories.map((item) => item.categoryId)}
               choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} /> }))}
             />
-            <ChoiceField name="areaIds" legend={t("areas")} many columns="sm:grid-cols-3" defaultValue={profile?.serviceAreas.map((item) => item.areaId)} choices={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
+            <ChoiceField name="areaIds" legend={t("areas")} many columns="@lg:grid-cols-3" defaultValue={profile?.serviceAreas.map((item) => item.areaId)} choices={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
             <TextField
               name="yearsOfExperience"
               type="text"

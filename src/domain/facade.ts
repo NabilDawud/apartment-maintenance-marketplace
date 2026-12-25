@@ -39,3 +39,15 @@ export function arrangeUnits<T extends UnitInBuilding>(units: T[]) {
   }
   return { columns, floors: rows.reverse(), shops };
 }
+
+/** Which of twelve windows to use first, so that they look scattered. */
+export const SCATTERED = [5, 2, 8, 11, 0, 7, 9, 3, 6, 1, 10, 4];
+
+/** Arranges the few units somebody knows in a building of twelve windows and two shops. `null` is a window without a name. */
+export function surroundUnits<T extends UnitInBuilding>(units: T[]): { columns: number; floors: (T | null)[][]; shops: (T | null)[] } {
+  const shops = units.filter((unit) => unit.type === "SHOP");
+  const homes = units.filter((unit) => unit.type !== "SHOP");
+  if (homes.length > SCATTERED.length) return arrangeUnits(units);
+  const windows = SCATTERED.map((_, index) => homes[SCATTERED.indexOf(index)] ?? null);
+  return { columns: 4, floors: [0, 4, 8].map((start) => windows.slice(start, start + 4)), shops: [shops[0] ?? null, shops[1] ?? null, ...shops.slice(2)] };
+}

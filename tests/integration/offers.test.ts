@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
+import { dateInput } from "@/domain/dates";
 import { db } from "@/server/db";
-import { requestDetails } from "@/server/queries/requests";
+import { openRequests, requestDetails } from "@/server/queries/requests";
 import { tenderDetails, tendersFor } from "@/server/queries/tenders";
 import { listWorkers, workerPage } from "@/server/queries/workers";
 import { declineTender, sendOfferMessage, submitOffer, withdrawOffer } from "@/server/services/offers";
 import { cancelRequest } from "@/server/services/requests";
 import { awardOffer, changeTender, closeTender, openTender } from "@/server/services/tenders";
-import { days, offer, person, refused, repair, statusOf, told, worker } from "./world";
+import { days, offer, person, refused, repair, statusOf, told, trade, worker } from "./world";
 
 describe("asking for offers", () => {
   test("only approved workers in the right trade can be invited", async () => {
@@ -15,6 +16,7 @@ describe("asking for offers", () => {
     const ask = (workerIds: string[]) => openTender(owner, { requestId: request.id, mode: "INVITED", workerIds, brief: "Leak", deadline: null });
     await refused(ask([unapproved.id]), "WORKER_NOT_AVAILABLE", "workerIds");
     await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: days(-1) }), "DATE_IN_PAST", "deadline");
+    await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: days(400) }), "DATE_TOO_FAR", "deadline");
     expect(await statusOf(request.id)).toBe("SUBMITTED");
   });
 
@@ -51,6 +53,14 @@ describe("asking for offers", () => {
 });
 
 describe("sending an offer", () => {
+  test("is refused with a day more than a year ahead", async () => {
+    const { owner, plumber, tenderId } = await repair("offers");
+    await refused(submitOffer(plumber, tenderId, offer({ validUntil: days(400) })), "DATE_TOO_FAR", "validUntil");
+    await refused(submitOffer(plumber, tenderId, offer({ proposedDate: days(400) })), "DATE_TOO_FAR", "proposedDate");
+    await refused(changeTender(owner, tenderId, { workerIds: [], openToAll: false, deadline: days(400) }), "DATE_TOO_FAR", "deadline");
+    await submitOffer(plumber, tenderId, offer({ validUntil: days(360), proposedDate: days(360) }));
+  });
+
   test("is refused after the deadline, with past dates, and by workers who are not approved or not invited", async () => {
     const { plumber, category, tenderId } = await repair("offers");
     await refused(submitOffer(plumber, tenderId, offer({ validUntil: days(-1) })), "DATE_IN_PAST", "validUntil");
@@ -127,6 +137,65 @@ describe("a worker whose account was switched off", () => {
   });
 });
 
+describe("when nothing can be chosen", () => {
+  test("an expired offer waits for the worker to update it, and the owner knows", async () => {
+    const { owner, tenant, plumber, tenderId, offerId } = await repair("offered");
+    expect(await openRequests(owner)).toMatchObject([{ step: "chooseOffer", offers: 1 }]);
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId, isExpired: false }] });
+    await db.offer.update({ where: { id: offerId }, data: { validUntil: days(-1) } });
+
+    expect(await openRequests(owner)).toMatchObject([{ step: "lapsedOffers", mine: true, offers: 0, lapsedOffers: 1, lowestOffer: null }]);
+    expect(await openRequests(tenant)).toMatchObject([{ mine: false }]);
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [{ id: tenderId, isExpired: true }], sent: [] });
+    expect(await tenderDetails(plumber, tenderId)).toMatchObject({ isExpired: true, canOffer: true });
+
+    await submitOffer(plumber, tenderId, offer());
+    expect(await openRequests(owner)).toMatchObject([{ step: "chooseOffer", offers: 1, lapsedOffers: 0 }]);
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId, isExpired: false }] });
+  });
+
+  test("after the last day for offers, an expired offer does not wait for the worker", async () => {
+    const { owner, plumber, tenderId, offerId } = await repair("offered");
+    await db.offer.update({ where: { id: offerId }, data: { validUntil: days(-1) } });
+    await db.procurement.update({ where: { id: tenderId }, data: { deadline: days(-1) } });
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId, isExpired: true }] });
+    expect(await openRequests(owner)).toMatchObject([{ step: "noOffers", mine: true }]);
+  });
+
+  test("an offer of a worker who can't take jobs does not count", async () => {
+    const { owner, plumber, tenderId, offerId } = await repair("offered");
+    await db.workerProfile.update({ where: { id: plumber.id }, data: { status: "PENDING_REVIEW" } });
+    expect(await openRequests(owner)).toMatchObject([{ step: "lapsedOffers", mine: true, offers: 0, lapsedOffers: 1 }]);
+    // Until the profile is approved again, the worker can't update an offer either.
+    await db.offer.update({ where: { id: offerId }, data: { validUntil: days(-1) } });
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId }] });
+  });
+
+  test("the owner hears when nobody can send an offer", async () => {
+    const { owner, plumber, category, tenderId } = await repair("offers");
+    const step = async () => (await openRequests(owner))[0].step;
+    expect(await step()).toBe("sendOffers");
+    await declineTender(plumber, tenderId);
+    expect(await step()).toBe("inviteOthers");
+    await changeTender(owner, tenderId, { workerIds: [], openToAll: true, deadline: null });
+    expect(await step()).toBe("noWorkers");
+    const second = await worker(category.id, "Approved later");
+    expect(await step()).toBe("sendOffers");
+    await db.user.update({ where: { id: second.id }, data: { isActive: false } });
+    expect(await step()).toBe("noWorkers");
+  });
+
+  test("a new worker in the trade can answer, also when somebody who was asked has changed trades", async () => {
+    const { owner, plumber, category, tenderId } = await repair("offers");
+    await declineTender(plumber, tenderId);
+    await db.workerCategory.updateMany({ where: { workerId: plumber.id }, data: { categoryId: (await trade()).id } });
+    await changeTender(owner, tenderId, { workerIds: [], openToAll: true, deadline: null });
+    expect(await openRequests(owner)).toMatchObject([{ step: "noWorkers" }]);
+    await worker(category.id, "Approved later");
+    expect(await openRequests(owner)).toMatchObject([{ step: "sendOffers" }]);
+  });
+});
+
 describe("choosing an offer", () => {
   test("a price that changed after the owner opened the page is refused", async () => {
     const { owner, plumber, request, tenderId, offerId } = await repair("offered");
@@ -145,6 +214,28 @@ describe("choosing an offer", () => {
     await db.offer.update({ where: { id: offerId }, data: { validUntil: days(1) } });
     await db.workerProfile.update({ where: { id: plumber.id }, data: { status: "SUSPENDED" } });
     await refused(awardOffer(owner, offerId, 1), "WORKER_NOT_AVAILABLE");
+  });
+
+  test("today is still a visit day, also when an older version saved the first moment of the day", async () => {
+    const { owner, request, offerId } = await repair("offered");
+    const today = new Date(`${dateInput(new Date())}T00:00:00Z`);
+    await db.offer.update({ where: { id: offerId }, data: { proposedDate: today } });
+    expect((await requestDetails(owner, request.id))?.round?.offers[0].isDayPassed).toBe(false);
+    await awardOffer(owner, offerId, 1);
+    expect((await requestDetails(owner, request.id))?.work).toMatchObject({ date: today, isDayPassed: false });
+  });
+
+  test("a visit day that has passed is marked, and does not become the plan of the job", async () => {
+    const { owner, plumber, request, tenderId, offerId } = await repair("offered");
+    const dayPassed = async () => (await requestDetails(owner, request.id))?.round?.offers[0].isDayPassed;
+    expect(await dayPassed()).toBe(false);
+    await db.offer.update({ where: { id: offerId }, data: { proposedDate: days(-1) } });
+    expect(await dayPassed()).toBe(true);
+    await submitOffer(plumber, tenderId, offer({ proposedDate: days(4) }));
+    expect(await dayPassed()).toBe(false);
+    await db.offer.update({ where: { id: offerId }, data: { proposedDate: days(-1) } });
+    await awardOffer(owner, offerId, 2);
+    expect((await requestDetails(plumber, request.id))?.work).toMatchObject({ date: null, isDayPassed: false });
   });
 
   test("two choices at the same time make one job", async () => {

@@ -14,7 +14,10 @@ export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" 
   const events = useTranslations("events");
   const ui = useTranslations("ui");
   const locale = useLocale();
-  const byline = (item: FeedItem) => ui("byline", { name: isolate(item.author), date: formatDateTime(item.at, locale) });
+  const byline = ({ author, at }: FeedItem) => {
+    const date = formatDateTime(at, locale);
+    return author === null ? date : ui("byline", { name: isolate(author), date });
+  };
   return (
     <>
       <ol className="border-s-2 border-line">
@@ -53,7 +56,8 @@ export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" 
         ))}
       </ol>
       {request.can.comment && (
-        <ActionForm action={addComment} fields={{ requestId: request.id }} className="mt-6 grid max-w-prose gap-3">
+        // Without the choice, the form sends what its hint says: a worker may be chosen while someone is writing.
+        <ActionForm action={addComment} fields={{ requestId: request.id, ...(request.can.choosePrivacy ? {} : { private: "on" }) }} className="mt-6 grid max-w-prose gap-3">
           <TextArea name="text" label={t("comment")} hint={t(request.can.choosePrivacy || request.can.start || request.can.finish ? "commentReadersJob" : "commentReaders")} rows={3} maxLength={limits.comment} />
           {request.can.choosePrivacy && <CheckField name="private" label={t("commentPrivate")} hint={t("commentPrivateHint")} />}
           <SubmitButton look="secondary" className="justify-self-start">

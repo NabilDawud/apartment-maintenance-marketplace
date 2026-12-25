@@ -1,4 +1,4 @@
-import type { Prisma, Role } from "@prisma/client";
+import type { Prisma, ProfileStatus, Role } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
 
 export type Viewer = { id: string; name: string; email: string; role: Role };
@@ -34,20 +34,23 @@ export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereI
   }
 }
 
+const openToTradeOf = (workerId: string): Prisma.ProcurementWhereInput => ({ mode: "PUBLIC", request: { category: { workerCategories: { some: { workerId } } } } });
+
 /** Open tenders an approved worker may answer: invited, or open to everyone in one of their trades. */
 export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {
-  return {
-    state: "OPEN",
-    request: { status: "PROCUREMENT" },
-    OR: [
-      { invitations: { some: { workerId } } },
-      { mode: "PUBLIC", request: { category: { workerCategories: { some: { workerId } } } } },
-    ],
-  };
+  return { state: "OPEN", request: { status: "PROCUREMENT" }, OR: [{ invitations: { some: { workerId } } }, openToTradeOf(workerId)] };
+}
+
+/** Tenders whose page a worker can open, also when they are over: the worker was asked, or sent an offer. */
+export function tendersKnownTo(workerId: string, isApproved: boolean): Prisma.ProcurementWhereInput {
+  return { state: { not: "DRAFT" }, OR: [{ invitations: { some: { workerId } } }, { offers: { some: { workerId } } }, ...(isApproved ? [openToTradeOf(workerId)] : [])] };
 }
 
 /** Workers who can take jobs: approved, and with an account that is switched on. */
 export const availableWorker = { status: "APPROVED", user: { isActive: true } } satisfies Prisma.WorkerProfileWhereInput;
+
+/** The same rule for a worker who is already loaded. */
+export const isAvailable = (worker: { status: ProfileStatus; user: { isActive: boolean } }) => worker.status === "APPROVED" && worker.user.isActive;
 
 /** Private notes stay between tenant and owner. Workers and administrators see only what is shared with the job. */
 export function visibleComments(viewer: Viewer): Prisma.CommentWhereInput {

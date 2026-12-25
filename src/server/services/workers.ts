@@ -6,18 +6,34 @@ import { notify } from "@/server/events";
 
 export type ProfileInput = { bio: string | null; yearsOfExperience: number; categoryIds: string[]; areaIds: string[] };
 
-/** Every saved profile goes to review. Until it is approved again, the worker cannot send offers. */
+type Switch = { isActive: boolean };
+type SavedProfile = { status: ProfileStatus; bio: string | null; categories: { categoryId: string; yearsOfExperience: number; category: Switch }[]; serviceAreas: { areaId: string; area: Switch }[] };
+
+/** The same profile again, while it is approved or already waiting for an administrator. The form shows only trades and areas that are switched on. */
+function isRepeated(saved: SavedProfile, input: ProfileInput) {
+  const same = (before: string[], after: string[]) => before.length === after.length && before.every((id) => after.includes(id));
+  return (
+    (saved.status === "APPROVED" || saved.status === "PENDING_REVIEW") &&
+    (saved.bio ?? "").replace(/\r\n/g, "\n").trim() === (input.bio ?? "") &&
+    Math.max(0, ...saved.categories.map((item) => item.yearsOfExperience)) === input.yearsOfExperience &&
+    same(saved.categories.filter((item) => item.category.isActive).map((item) => item.categoryId), input.categoryIds) &&
+    same(saved.serviceAreas.filter((item) => item.area.isActive).map((item) => item.areaId), input.areaIds)
+  );
+}
+
+/** A changed profile goes to review. Until it is approved again, the worker cannot send offers. Returns whether anything was sent. */
 export async function submitProfile(viewer: Viewer, input: ProfileInput) {
   assertRole(viewer, "WORKER");
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const [categories, areas, current] = await Promise.all([
       tx.serviceCategory.findMany({ where: { id: { in: input.categoryIds }, isActive: true }, select: { id: true, code: true } }),
       tx.serviceArea.findMany({ where: { id: { in: input.areaIds }, isActive: true }, select: { id: true, code: true } }),
-      tx.workerProfile.findUnique({ where: { id: viewer.id }, select: { currentRevision: true, status: true } }),
+      tx.workerProfile.findUnique({ where: { id: viewer.id }, select: { currentRevision: true, status: true, bio: true, categories: { include: { category: true } }, serviceAreas: { include: { area: true } } } }),
     ]);
     if (categories.length !== input.categoryIds.length) throw new DomainError("INVALID_CHOICE", "categoryIds");
     if (areas.length !== input.areaIds.length) throw new DomainError("INVALID_CHOICE", "areaIds");
     if (current?.status === "SUSPENDED") throw new DomainError("NOT_ALLOWED");
+    if (current && isRepeated(current, input)) return false;
     const revision = (current?.currentRevision ?? 0) + 1;
     const data = {
       bio: input.bio,
@@ -43,6 +59,7 @@ export async function submitProfile(viewer: Viewer, input: ProfileInput) {
     });
     const admins = await tx.user.findMany({ where: { role: "SUPER_ADMIN", isActive: true }, select: { id: true } });
     await notify(tx, admins.map((admin) => admin.id), "workerProfileSubmitted", `${viewer.id}:${revision}`, { actorName: viewer.name });
+    return true;
   });
 }
 

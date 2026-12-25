@@ -33,11 +33,11 @@ export function TenderRows({ rows, kind }: { rows: TenderRow[]; kind: "fresh" | 
       light={kind === "fresh" ? "lit" : kind === "sent" ? "busy" : "dark"}
       step={
         <>
-          {kind === "sent" && row.offer ? `${t("tenders.yourOffer", { price: formatMoney(row.offer.totalAgorot, locale) })}. ` : ""}
-          {row.isLate ? t("tenders.late") : row.deadline ? t("tenders.until", { date: formatDate(row.deadline, locale) }) : kind === "fresh" ? t("home.workerInvitationOpen") : t("tender.noDeadline")}
+          {row.offer && (kind === "sent" || row.isExpired) ? `${t(row.isExpired ? "tenders.expired" : "tenders.yourOffer", { price: formatMoney(row.offer.totalAgorot, locale) })}. ` : ""}
+          {row.isLate ? t("tenders.late") : row.deadline ? t("tenders.until", { date: formatDate(row.deadline, locale) }) : kind === "fresh" && !row.isExpired ? t("home.workerInvitationOpen") : t("tender.noDeadline")}
         </>
       }
-      action={kind === "fresh" ? t("home.workerInvitationAction") : undefined}
+      action={kind === "fresh" ? t(row.isExpired ? "tenders.update" : "home.workerInvitationAction") : undefined}
     />
   ));
 }

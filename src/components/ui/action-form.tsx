@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ReactNode } from "react";
 import { idle, type ActionState, type FormAction } from "@/domain/results";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
-import { buttonClass, type Look } from "./button";
+import { Button, buttonClass, type Look } from "./button";
+import { closeDialog, DialogBox } from "./dialog-box";
 import { useToast } from "./toast";
 
 type FormStatus = { state: ActionState; pending: boolean };
@@ -22,17 +23,33 @@ type Props = {
   className?: string;
   /** Keep what was typed after a successful save, for forms that show saved values. */
   keep?: boolean;
+  /** Asks before a change is sent, when it costs the person something. */
+  ask?: { title: string; text: string; submit: string };
 };
+
+// Browsers write every line end as \n in the value, but keep \r\n of a saved text in the default value.
+const sameText = (field: HTMLInputElement | HTMLTextAreaElement) => field.value === field.defaultValue.replace(/\r\n/g, "\n");
+
+/** Whether anything differs from what the form showed when the page was opened. */
+const isChanged = (form: HTMLFormElement) =>
+  [...form.elements].some(
+    (field) =>
+      ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && !sameText(field)) ||
+      (field instanceof HTMLInputElement && field.checked !== field.defaultChecked) ||
+      (field instanceof HTMLSelectElement && [...field.options].some((option) => option.selected !== option.defaultSelected)),
+  );
 
 /**
  * A form around a server action. Problems appear next to the field they belong to, what was typed stays,
  * a second press while the first is under way does nothing, and a dialog around the form closes when it is done.
  */
-export function ActionForm({ action, children, fields, className, keep }: Props) {
+export function ActionForm({ action, children, fields, className, keep, ask }: Props) {
   const t = useTranslations("success");
+  const ui = useTranslations("ui");
   const toast = useToast();
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
+  const question = useRef<HTMLDialogElement>(null);
 
   const [state, submit, pending] = useActionState(async (previous: ActionState, data: FormData): Promise<ActionState> => {
     let next: ActionState;
@@ -69,6 +86,8 @@ export function ActionForm({ action, children, fields, className, keep }: Props)
           event.preventDefault();
           const submitter = (event.nativeEvent as SubmitEvent).submitter;
           if (pending) return;
+          if (ask && !question.current?.contains(submitter) && isChanged(event.currentTarget)) return question.current?.showModal();
+          question.current?.close();
           const data = new FormData(event.currentTarget, submitter);
           startTransition(() => submit(data));
         }}
@@ -76,6 +95,17 @@ export function ActionForm({ action, children, fields, className, keep }: Props)
         {fields && Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         {children}
         <FormError hidden={fields ? Object.keys(fields) : []} />
+        {ask && (
+          <DialogBox ref={question} title={ask.title}>
+            <p className="text-muted">{ask.text}</p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <SubmitButton>{ask.submit}</SubmitButton>
+              <Button look="secondary" onClick={closeDialog}>
+                {ui("back")}
+              </Button>
+            </div>
+          </DialogBox>
+        )}
       </form>
     </FormContext>
   );

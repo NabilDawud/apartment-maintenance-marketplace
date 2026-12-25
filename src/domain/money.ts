@@ -1,14 +1,14 @@
 import { latinDigits } from "./digits";
 
 // Prices are stored as whole agorot (1 shekel = 100 agorot).
-const MAX_AGOROT = 100_000_000;
+/** The highest price of an offer: one million shekels. */
+export const MAX_AGOROT = 100_000_000;
 
 /** Returns agorot, or null when the text is not a price above zero. */
 export function parseShekels(typed: string): number | null {
   const text = latinDigits(typed).trim().replace("٫", ".").replace(/[,٬](?=\d{3}(\D|$))/g, "");
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(text)) return null;
-  const agorot = Math.round(Number(text) * 100);
-  return agorot > 0 && agorot <= MAX_AGOROT ? agorot : null;
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return null;
+  return Math.round(Number(text) * 100) || null;
 }
 
 export function agorotToInput(agorot: number) {

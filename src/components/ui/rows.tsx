@@ -5,8 +5,14 @@ import { buttonClass } from "./button";
 import { Light, Urgent } from "./marks";
 
 export function Rows({ children, strong }: { children: ReactNode; /** For what waits for this person. */ strong?: boolean }) {
-  return <ul className={strong ? "divide-y divide-line rounded-control border border-line bg-white px-4 sm:px-6" : "divide-y divide-line border-y border-line"}>{children}</ul>;
+  return <ul className={`@container divide-y divide-line ${strong ? "rounded-control border border-line bg-white px-4 sm:px-6" : "border-y border-line"}`}>{children}</ul>;
 }
+
+/** Mark, text and button beside each other, as far as there is room. */
+export const rowColumns = {
+  row: "grid items-center gap-x-4 gap-y-3 py-4 @min-[13rem]:grid-cols-[auto_minmax(0,1fr)] @lg:grid-cols-[auto_minmax(0,1fr)_auto] @lg:gap-x-5",
+  action: "justify-self-start @min-[13rem]:col-start-2 @lg:col-start-3",
+};
 
 type RowProps = {
   href: string;
@@ -25,7 +31,7 @@ type RowProps = {
 export function Row({ href, mark, title, urgent, place, light, step, action }: RowProps) {
   return (
     <li>
-      <Link href={href} className="group grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-5">
+      <Link href={href} className={`group ${rowColumns.row}`}>
         <span className="self-start pt-0.5">{mark}</span>
         <span className="min-w-0">
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -42,7 +48,7 @@ export function Row({ href, mark, title, urgent, place, light, step, action }: R
             </span>
           )}
         </span>
-        {action && <span className={buttonClass("primary", "col-start-2 justify-self-start group-hover:bg-plate-deep sm:col-start-3")}>{action}</span>}
+        {action && <span className={buttonClass("primary", `group-hover:bg-plate-deep ${rowColumns.action}`)}>{action}</span>}
       </Link>
     </li>
   );

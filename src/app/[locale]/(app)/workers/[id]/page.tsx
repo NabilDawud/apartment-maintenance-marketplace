@@ -27,12 +27,17 @@ export default async function WorkerPage({ params }: PageProps<"/[locale]/worker
     <Page back={{ href: "/workers", label: t("title") }} title={<bdi>{worker.name}</bdi>} intro={<Rating rating={worker.rating} ratings={worker.ratings} />}>
       <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
         <Facts className="content-start sm:grid-cols-2 lg:order-last lg:grid-cols-1">
-          <Fact label={t("trades")}>{namesIn(locale, worker.categories)}</Fact>
-          <Fact label={t("areas")}>{namesIn(locale, worker.areas)}</Fact>
-          <Fact label={t("experience")}>{t("years", { count: worker.years })}</Fact>
+          {worker.isAvailable && (
+            <>
+              <Fact label={t("trades")}>{namesIn(locale, worker.categories)}</Fact>
+              <Fact label={t("areas")}>{namesIn(locale, worker.areas)}</Fact>
+              <Fact label={t("experience")}>{t("years", { count: worker.years })}</Fact>
+            </>
+          )}
           <Fact label={t("record")}>{t("completed", { count: worker.completed })}</Fact>
         </Facts>
         <div className="min-w-0">
+          {!worker.isAvailable && <p className="mb-10 max-w-prose">{t("unavailable")}</p>}
           {worker.bio && (
             <Section title={t("about")}>
               <p dir="auto" className="max-w-prose whitespace-pre-line wrap-anywhere">

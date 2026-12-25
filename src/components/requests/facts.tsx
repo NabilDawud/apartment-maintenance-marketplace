@@ -10,6 +10,7 @@ import { Fact, Facts } from "../ui/facts";
 export function RequestFacts({ request, viewer }: { request: RequestDetails; viewer: Viewer }) {
   const t = useTranslations("request");
   const place = useTranslations("requests");
+  const ui = useTranslations("ui");
   const locale = useLocale();
   const { work, building } = request;
   return (
@@ -31,7 +32,7 @@ export function RequestFacts({ request, viewer }: { request: RequestDetails; vie
             <span className="font-display text-item font-bold">{formatMoney(work.amountAgorot, locale)}</span>
           </Fact>
         )}
-        {work?.date && <Fact label={t("date")}>{formatDate(work.date, locale)}</Fact>}
+        {work?.date && <Fact label={t("date")}>{work.isDayPassed ? ui("passed", { date: formatDate(work.date, locale) }) : formatDate(work.date, locale)}</Fact>}
         {work?.duration && <Fact label={t("duration")}><bdi>{work.duration}</bdi></Fact>}
         {work?.amountAgorot && work.scope && <Fact label={t("scope")}><bdi>{work.scope}</bdi></Fact>}
         {work?.notes && <Fact label={t("workerNotes")}><bdi>{work.notes}</bdi></Fact>}

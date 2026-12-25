@@ -1,0 +1,50 @@
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
+import { createServer, type AddressInfo } from "node:net";
+import { setTimeout as wait } from "node:timers/promises";
+import { PrismaClient } from "@prisma/client";
+import type { TestProject } from "vitest/node";
+import { testDatabaseUrl, testSettings } from "../integration/url";
+import { browserDatabaseUrl, schema } from "./url";
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    appUrl: string;
+  }
+}
+
+async function freePort() {
+  const server = createServer().listen(0);
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  server.close();
+  return port;
+}
+
+/** Runs once: starts the app that `next build` made, on a new and nearly empty database. */
+export default async function setup(project: TestProject) {
+  const node = (args: string[], url = browserDatabaseUrl()) => execFileSync(process.execPath, args, { env: { ...process.env, DATABASE_URL: url }, stdio: "pipe" });
+  // An app that already runs on this database, such as `next dev`, does not have to be built after every change.
+  const running = process.env.TEST_APP_URL;
+  if (!running) {
+    const db = new PrismaClient({ datasourceUrl: testDatabaseUrl() });
+    await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+    await db.$disconnect();
+  }
+  node(["node_modules/prisma/build/index.js", "migrate", "deploy"]);
+  node(["prisma/seed.mjs"]);
+  if (running) return project.provide("appUrl", running);
+
+  const port = await freePort();
+  const appUrl = `http://localhost:${port}`;
+  const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
+    env: { ...process.env, ...testSettings(browserDatabaseUrl()), BETTER_AUTH_URL: appUrl, NODE_ENV: "production" },
+    stdio: ["ignore", "ignore", "inherit"],
+  });
+  for (let tries = 0; !(await fetch(`${appUrl}/en`).catch(() => null))?.ok; tries++) {
+    if (app.exitCode !== null || tries > 100) throw new Error("The app did not start. Run `npm run build` first.");
+    await wait(200);
+  }
+  project.provide("appUrl", appUrl);
+  return () => void app.kill();
+}

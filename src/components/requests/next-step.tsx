@@ -28,6 +28,7 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
         <div className="min-w-0 flex-1">
           <h2 className="text-section">{stepText(request)}</h2>
           {open && t.has(key) && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn } as never)}</p>}
+          {request.work?.isDayPassed && request.can.comment && <p className="mt-1.5 max-w-prose font-medium">{t("request.dayPassed")}</p>}
           {ended?.kind === "event" && ended.reason && (
             <p dir="auto" className="mt-1.5 max-w-prose whitespace-pre-line">
               {ended.reason}

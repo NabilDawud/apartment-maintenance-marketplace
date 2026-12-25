@@ -1,7 +1,8 @@
 import { endOfDay } from "@/domain/dates";
 import { latinDigits } from "@/domain/digits";
 import { DomainError } from "@/domain/errors";
-import { parseShekels } from "@/domain/money";
+import { MAX_AGOROT, parseShekels } from "@/domain/money";
+import { cleanName, cleanText } from "@/domain/text";
 
 /**
  * Reads and checks form fields. Every problem names the field, so the message appears next to it.
@@ -12,19 +13,34 @@ export class Form {
 
   private raw(name: string) {
     const value = this.data.get(name);
-    return typeof value === "string" ? value.replace(/\r\n/g, "\n").trim() : "";
+    return typeof value === "string" ? cleanText(value) : "";
   }
 
-  optional(name: string, max: number) {
-    const value = this.raw(name);
+  private short(name: string, max: number, value: string) {
     if (value.length > max) throw new DomainError("TOO_LONG", name, String(max));
     return value || null;
   }
 
-  text(name: string, max: number) {
-    const value = this.optional(name, max);
+  private required(name: string, value: string | null) {
     if (!value) throw new DomainError("REQUIRED", name);
     return value;
+  }
+
+  optional(name: string, max: number) {
+    return this.short(name, max, this.raw(name));
+  }
+
+  text(name: string, max: number) {
+    return this.required(name, this.optional(name, max));
+  }
+
+  optionalLine(name: string, max: number) {
+    return this.short(name, max, cleanName(this.raw(name)));
+  }
+
+  /** A name, or another short text on one line. See `cleanName`. */
+  line(name: string, max: number) {
+    return this.required(name, this.optionalLine(name, max));
   }
 
   /** A hidden id. Missing ids are a broken page, not something the person can correct. */
@@ -43,7 +59,8 @@ export class Form {
   }
 
   ids(name: string) {
-    return [...new Set(this.data.getAll(name).filter((value): value is string => typeof value === "string" && value !== "" && value.length <= 64))].slice(0, 200);
+    const values = this.data.getAll(name).map((value) => (typeof value === "string" ? cleanText(value) : ""));
+    return [...new Set(values.filter((value) => value !== "" && value.length <= 64))].slice(0, 200);
   }
 
   /** At least one of several choices. */
@@ -67,6 +84,7 @@ export class Form {
   price(name: string) {
     const agorot = parseShekels(this.text(name, 20));
     if (agorot === null) throw new DomainError("INVALID_PRICE", name);
+    if (agorot > MAX_AGOROT) throw new DomainError("PRICE_TOO_HIGH", name, (MAX_AGOROT / 100).toLocaleString("en"));
     return agorot;
   }
 
@@ -96,7 +114,7 @@ export class Form {
   list(name: string, maxItem: number) {
     const items = this.raw(name)
       .split(/[,،\n]/)
-      .map((item) => item.trim().replace(/\s+/g, " "))
+      .map(cleanName)
       .filter(Boolean);
     if (items.some((item) => item.length > maxItem)) throw new DomainError("TOO_LONG", name, String(maxItem));
     return [...new Set(items)];

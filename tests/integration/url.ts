@@ -11,3 +11,10 @@ export function testDatabaseUrl(value = process.env.TEST_DATABASE_URL) {
   if (!name.endsWith("_test")) throw new Error(`Refusing to run tests on the database "${name}": its name has to end in _test.`);
   return value;
 }
+
+/** What the app needs to run on a test database. */
+export const testSettings = (databaseUrl: string) => ({
+  DATABASE_URL: databaseUrl,
+  BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
+  BETTER_AUTH_URL: "http://localhost:3000",
+});

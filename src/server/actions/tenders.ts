@@ -41,7 +41,7 @@ export const submitOffer = formAction(async (viewer, form) => {
     totalAgorot: form.price("total"),
     scope: form.text("scope", limits.scope),
     assumptions: form.optional("assumptions", limits.scope),
-    duration: form.optional("duration", limits.duration),
+    duration: form.optionalLine("duration", limits.duration),
     proposedDate: form.optionalDate("proposedDate"),
     validUntil: form.date("validUntil"),
   });

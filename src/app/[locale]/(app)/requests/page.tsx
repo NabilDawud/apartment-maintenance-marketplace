@@ -6,7 +6,7 @@ import { Tabs } from "@/components/shell/tabs";
 import { ButtonLink } from "@/components/ui/button";
 import { Rows } from "@/components/ui/rows";
 import { isolate } from "@/i18n/names";
-import { managedUnitLabel } from "@/server/queries/properties";
+import { unitToFilter } from "@/server/queries/properties";
 import { finishedRequests, openRequests } from "@/server/queries/requests";
 import { requireViewer } from "@/server/session";
 
@@ -19,7 +19,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/[locale
   const [viewer, t, ui, query] = await Promise.all([requireViewer(), getTranslations("requests"), getTranslations("ui"), searchParams]);
   const finished = query.view === "finished";
   const page = Math.min(1000, Math.max(1, Number.parseInt(String(query.page), 10) || 1));
-  const unit = typeof query.unit === "string" ? await managedUnitLabel(viewer, query.unit) : null;
+  const unit = typeof query.unit === "string" ? await unitToFilter(viewer, query.unit) : null;
   const { rows, hasMore } = finished ? await finishedRequests(viewer, page, unit?.id) : { rows: await openRequests(viewer, unit?.id), hasMore: false };
 
   const link = (view: "open" | "finished", toPage = 1) => ({

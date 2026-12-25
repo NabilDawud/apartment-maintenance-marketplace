@@ -10,9 +10,10 @@ describe("prices", () => {
     ["١٥٠٫٥٠", 15050],
     ["1,250.75", 125075],
     [" 80 ", 8000],
+    ["10000001", 1_000_000_100],
   ])("%j is %i agorot", (typed, agorot) => expect(parseShekels(typed)).toBe(agorot));
 
-  test.each(["", "0", "-5", "abc", "1.234", "1e5", "NaN", "10000001", "1,2,3"])("%j is refused", (typed) =>
+  test.each(["", "0", "-5", "abc", "1.234", "1e5", "NaN", "1,2,3"])("%j is refused", (typed) =>
     expect(parseShekels(typed)).toBeNull());
 
   test("prices show two decimals, the shekel sign and Latin digits in both languages", () => {

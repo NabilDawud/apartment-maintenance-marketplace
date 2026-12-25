@@ -1,14 +1,10 @@
 import type { ProcurementMode } from "@prisma/client";
+import { assertUpcoming, isDayPassed } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { assertRole, availableWorker, managedUnits, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 import { closeOpenTender, moveRequest, requestFor } from "./requests";
-
-function futureDeadline(deadline: Date | null) {
-  if (deadline && deadline <= new Date()) throw new DomainError("DATE_IN_PAST", "deadline");
-  return deadline;
-}
 
 /** Approved workers in this trade. With `ids`, all of them have to qualify. */
 async function qualifiedWorkers(tx: Tx, categoryId: string, ids?: string[]) {
@@ -26,7 +22,8 @@ export async function openTender(
   input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; brief: string; deadline: Date | null },
 ) {
   assertRole(viewer, "OWNER");
-  const deadline = futureDeadline(input.deadline);
+  const { deadline } = input;
+  assertUpcoming(deadline, "deadline");
   try {
     await db.$transaction(async (tx) => {
       const request = await requestFor(tx, viewer, input.requestId);
@@ -71,7 +68,8 @@ async function managedTender(tx: Tx, viewer: Viewer, tenderId: string) {
 
 /** Widens an open round: more workers, everyone in the trade, or a new deadline. */
 export async function changeTender(viewer: Viewer, tenderId: string, input: { workerIds: string[]; openToAll: boolean; deadline: Date | null }) {
-  const deadline = futureDeadline(input.deadline);
+  const { deadline } = input;
+  assertUpcoming(deadline, "deadline");
   await db.$transaction(async (tx) => {
     const tender = await managedTender(tx, viewer, tenderId);
     const { count } = await tx.procurement.updateMany({
@@ -142,7 +140,8 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
         amountAgorot: offer.totalAgorot,
         currency: offer.currency,
         scope: offer.scopeInclusions,
-        schedule: offer.proposedDate?.toISOString() ?? null,
+        // A day that has already passed is not a plan. The owner saw that before choosing.
+        schedule: offer.proposedDate && !isDayPassed(offer.proposedDate, now) ? offer.proposedDate.toISOString() : null,
         duration: offer.duration,
         offerVersion: offer.version,
         locationSnapshot: [building.name, request.unit.label, building.address, building.area].join("، "),

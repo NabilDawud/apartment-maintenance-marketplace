@@ -29,6 +29,7 @@ export const successCodes = [
   "tenancyEnded",
   "unitLeft",
   "profileSent",
+  "profileUnchanged",
   "profileApproved",
   "profileReturned",
   "profileRejected",

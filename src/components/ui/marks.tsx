@@ -7,9 +7,11 @@ export function Light({ state, className = "" }: { state: LightState; className?
   return <span aria-hidden className={`light ${className}`} data-light={state} />;
 }
 
-export function Plate({ children, small }: { children: string; small?: boolean }) {
+const LONG_NAME = 7;
+
+export function Plate({ children }: { children: string }) {
   return (
-    <span dir="auto" className={`plate ${small ? "plate-sm" : ""}`}>
+    <span dir="auto" className={`plate ${children.length >= LONG_NAME ? "plate-sm" : ""}`}>
       {children}
     </span>
   );

@@ -24,8 +24,11 @@ The owner can close a request without the tenant's answer after 3 days, or at on
 | Offers and prices | No | Yes | Their own | Their own | No |
 | Private comments | Yes | Yes | No | No | No |
 
+- Until a worker is chosen, every comment is only for the tenant and the owner. The worker who is chosen later does not see those comments. After that, the tenant and the owner decide for each comment.
 - A building's owner sees requests of units that belong to someone else only when “I handle requests for all units” is on.
-- Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again.
+- Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again; one that was sent without a change stays approved.
+- An old invitation still opens, and says what happened: another worker was chosen, or the owner stopped. The address and the names stay hidden.
+- Everybody can open the page of a worker who can take jobs. Owners can also open it for a worker who sent them an offer and is being checked again, without the text that nobody has checked yet.
 - Owners and tenants never see a worker's email address.
 - A worker whose account is switched off cannot log in, and is not listed, invited or chosen.
 
@@ -47,4 +50,11 @@ When the owner of the building gives a unit to another owner, the previous owner
 
 - An owner chooses the offer that is on the screen. If the worker changed it in the meantime, the owner has to read the new version first.
 - Offers cannot arrive after the last day, and an expired offer cannot be chosen.
-- Prices are stored in agorot, as whole numbers.
+- Only offers that can be chosen now count: not expired, and from a worker who can take jobs. When there is none, the owner reads why and what to do. An expired offer is on the worker's list of things to do until they update it.
+- Days for offers and visits lie between today and a year from now. A visit day that has passed is marked, and it does not become the plan of the job.
+- Prices are stored in agorot, as whole numbers. The highest price is one million shekels.
+
+## Names and history
+
+- Names are saved without characters that nobody can see, and without vowel marks that have no letter in front of them. So two units that look the same have the same name, and a building can have each name only once.
+- Every step of a request is recorded with the person who took it. The first version of the app saved only the times of some steps: the history shows them without a name.
