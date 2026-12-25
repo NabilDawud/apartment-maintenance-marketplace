@@ -7,7 +7,7 @@ import { listWorkers, workerPage } from "@/server/queries/workers";
 import { declineTender, sendOfferMessage, submitOffer, withdrawOffer } from "@/server/services/offers";
 import { cancelRequest } from "@/server/services/requests";
 import { awardOffer, changeTender, closeTender, openTender } from "@/server/services/tenders";
-import { days, offer, person, refused, repair, statusOf, told, trade, worker } from "./world";
+import { days, jobOf, offer, person, refused, repair, statusOf, told, trade, worker } from "./world";
 
 describe("asking for offers", () => {
   test("only approved workers in the right trade can be invited", async () => {
@@ -204,7 +204,7 @@ describe("choosing an offer", () => {
     expect(await db.workOrder.count({ where: { requestId: request.id } })).toBe(0);
     expect(await statusOf(request.id)).toBe("PROCUREMENT");
     await awardOffer(owner, offerId, 2);
-    expect(await db.workOrder.findUnique({ where: { requestId: request.id } })).toMatchObject({ amountAgorot: 900_000, workerId: plumber.id });
+    expect(await jobOf(request.id)).toMatchObject({ amountAgorot: 900_000, workerId: plumber.id });
   });
 
   test("an expired offer and a suspended worker are refused", async () => {

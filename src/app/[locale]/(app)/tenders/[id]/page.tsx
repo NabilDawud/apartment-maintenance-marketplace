@@ -36,7 +36,8 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
   const price = offer && { price: formatMoney(offer.totalAgorot, locale) };
   const isRunning = result === "open" && !tender.isLate;
   const status =
-    result === "chosen" ? t("chosen")
+    result === "takenBack" || result === "givenBack" ? t(result)
+    : result === "chosen" ? t("chosen")
     : result === "notChosen" ? t("notChosen")
     : result === "closed" ? t("closed")
     : tender.isLate ? t("late")
@@ -64,6 +65,11 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
           <Light state={isMyTurn ? "lit" : isRunning ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
           <div className="min-w-0">
             <h2 className="text-section">{status}</h2>
+            {tender.endReason && (
+              <p dir="auto" className="mt-1.5 whitespace-pre-line wrap-anywhere">
+                {tender.endReason}
+              </p>
+            )}
             {tender.canOffer && tender.isExpired && <p className="mt-1.5">{t("expiredText")}</p>}
             {isRunning && !tender.isApproved && offer && <p className="mt-1.5">{t("onHold")}</p>}
             {isRunning && <p className="mt-1.5">{until}</p>}

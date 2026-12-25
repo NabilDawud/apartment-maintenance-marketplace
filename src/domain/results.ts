@@ -10,6 +10,8 @@ export const successCodes = [
   "tenderOpened",
   "tenderClosed",
   "workerChosen",
+  "jobTakenBack",
+  "jobGivenBack",
   "offerSent",
   "offerWithdrawn",
   "tenderDeclined",

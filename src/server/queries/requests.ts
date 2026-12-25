@@ -1,7 +1,7 @@
 import type { Prisma, RequestStatus } from "@prisma/client";
 import { isDayPassed } from "@/domain/dates";
-import { canCloseWithoutAnswer, FINISHED, isOpen, nextStep, type FlowState } from "@/domain/request-flow";
-import { availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
+import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, type FlowState } from "@/domain/request-flow";
+import { activeJob, availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import type { RequestEvent } from "@/server/events";
 import { workerRecords } from "./workers";
@@ -24,11 +24,11 @@ const rowSelect = {
     select: {
       mode: true,
       deadline: true,
-      offers: { where: { state: "SUBMITTED" }, select: { totalAgorot: true, validUntil: true, worker: { select: { status: true, user: { select: { isActive: true } } } } } },
+      offers: { where: { state: "SUBMITTED" }, select: { totalAgorot: true, validUntil: true, createdAt: true, worker: { select: { status: true, user: { select: { isActive: true } } } } } },
       invitations: { where: { worker: availableWorker }, select: { workerId: true, response: true } },
     },
   },
-  workOrders: { select: { completedAt: true, worker: { select: { user: { select: { name: true } } } } } },
+  workOrders: { where: activeJob, select: { assignedAt: true, schedule: true, completedAt: true, worker: { select: { user: { select: { name: true } } } } } },
 } satisfies Prisma.MaintenanceRequestSelect;
 
 type Row = Prisma.MaintenanceRequestGetPayload<{ select: typeof rowSelect }>;
@@ -39,11 +39,12 @@ function openTender({ category, procurements: [tender] }: Row, now: Date) {
   if (!tender) return null;
   const isPublic = tender.mode === "PUBLIC";
   const asked = new Set(tender.invitations.map((invitation) => invitation.workerId));
-  const prices = tender.offers.filter((offer) => offer.validUntil > now && isAvailable(offer.worker)).map((offer) => offer.totalAgorot);
+  const offers = tender.offers.filter((offer) => offer.validUntil > now && isAvailable(offer.worker));
   return {
-    prices,
-    offers: prices.length,
-    lapsedOffers: tender.offers.length - prices.length,
+    prices: offers.map((offer) => offer.totalAgorot),
+    firstOfferAt: offers.length ? new Date(Math.min(...offers.map((offer) => offer.createdAt.getTime()))) : null,
+    offers: offers.length,
+    lapsedOffers: tender.offers.length - offers.length,
     // Someone who was asked and has not declined. In an open round also workers without an invitation: they were approved later.
     canAnswer: tender.invitations.some(({ response }) => response !== "DECLINED") || (isPublic && category.workerCategories.some(({ workerId }) => !asked.has(workerId))),
     isPublic,
@@ -51,20 +52,28 @@ function openTender({ category, procurements: [tender] }: Row, now: Date) {
   };
 }
 
+/** The day the worker wanted to come. */
+const plannedDay = (schedule: string | null | undefined) => (schedule && !Number.isNaN(Date.parse(schedule)) ? new Date(schedule) : null);
+
 function flowOf(row: Row, now: Date): FlowState {
+  const [job] = row.workOrders;
   return {
     status: row.status,
     tender: openTender(row, now),
-    completedAt: row.workOrders[0] ? (row.workOrders[0].completedAt ?? row.updatedAt) : null,
+    completedAt: job ? (job.completedAt ?? row.updatedAt) : null,
     tenancyEnded: row.tenancy.endedAt !== null,
+    job: job ? { chosenAt: job.assignedAt, plannedFor: plannedDay(job.schedule) } : null,
   };
 }
 
 function toRow(viewer: Viewer, row: Row, now: Date) {
-  // Only the owner sees "no answer, you can close it". For the tenant it stays their turn to answer.
-  const flow = viewer.role === "OWNER" ? flowOf(row, now) : { ...flowOf(row, now), completedAt: now, tenancyEnded: false };
-  const { who, step } = nextStep(flow, now);
-  const { prices = [], lapsedOffers = 0 } = openTender(row, now) ?? {};
+  const flow = flowOf(row, now);
+  // Only the owner sees "no answer, you can close it" and "not started yet, you can replace the worker".
+  // For the tenant it stays their turn to answer, and for the worker to start.
+  const { who, step } = nextStep(viewer.role === "OWNER" ? flow : { ...flow, completedAt: now, tenancyEnded: false, job: null }, now);
+  const { prices = [], lapsedOffers = 0, firstOfferAt = null, deadline = null } = openTender(row, now) ?? {};
+  // Offers and days that pass do not change the request, all other steps do.
+  const began = step === "chooseOffer" ? firstOfferAt : step === "noOffers" ? deadline : null;
   const { id, code, nameAr, nameEn } = row.category;
   return {
     id: row.id,
@@ -73,11 +82,15 @@ function toRow(viewer: Viewer, row: Row, now: Date) {
     urgency: row.urgency,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
+    /** When this step began: since then the request has been waiting. */
+    since: began && began > row.updatedAt ? began : row.updatedAt,
     category: { id, code, nameAr, nameEn },
     unit: row.unit,
     tenantName: row.tenant.name,
     workerName: row.workOrders[0]?.worker.user.name ?? null,
     step,
+    /** The worker should have started by now. */
+    isLate: isStartLate(flow, now),
     who,
     mine: who === turnOf[viewer.role],
     offers: prices.length,
@@ -121,15 +134,16 @@ export type FeedItem =
 
 const jobEvents: RequestEvent[] = ["WORKER_CHOSEN", "WORK_STARTED", "WORK_FINISHED", "WORK_SENT_BACK", "WORK_CONFIRMED", "REQUEST_CLOSED", "REQUEST_CANCELLED"];
 
-async function feedOf(viewer: Viewer, requestId: string): Promise<FeedItem[]> {
+/** `from` is when the job of a worker began: what came before it was between other people. */
+async function feedOf(viewer: Viewer, requestId: string, from?: Date): Promise<FeedItem[]> {
   const [comments, events] = await Promise.all([
     db.comment.findMany({
-      where: { requestId, ...visibleComments(viewer) },
+      where: { requestId, ...visibleComments(viewer), createdAt: { gte: from } },
       select: { id: true, text: true, audience: true, createdAt: true, authorId: true, author: { select: { name: true } } },
       orderBy: { createdAt: "asc" },
     }),
     db.auditEvent.findMany({
-      where: { resourceType: "REQUEST", resourceId: requestId, ...(viewer.role === "WORKER" ? { action: { in: jobEvents } } : {}) },
+      where: { resourceType: "REQUEST", resourceId: requestId, timestamp: { gte: from }, ...(viewer.role === "WORKER" ? { action: { in: jobEvents } } : {}) },
       select: { id: true, action: true, reason: true, timestamp: true, actor: { select: { name: true } } },
       orderBy: { timestamp: "asc" },
     }),
@@ -157,10 +171,20 @@ async function feedOf(viewer: Viewer, requestId: string): Promise<FeedItem[]> {
 
 type Step = { action: RequestEvent; at: Date | null | undefined };
 
+const jobTimes = { assignedAt: true, startedAt: true, completedAt: true, confirmedAt: true } satisfies Prisma.WorkOrderSelect;
+
+const stepsOf = (job: Prisma.WorkOrderGetPayload<{ select: typeof jobTimes }>): Step[] => [
+  { action: "WORKER_CHOSEN", at: job.assignedAt },
+  { action: "WORK_STARTED", at: job.startedAt },
+  { action: "WORK_FINISHED", at: job.completedAt },
+  { action: "WORK_CONFIRMED", at: job.confirmedAt },
+];
+
 const ending: Partial<Record<RequestStatus, RequestEvent>> = { CLOSED: "REQUEST_CLOSED", CANCELLED: "REQUEST_CANCELLED", REJECTED: "REQUEST_REJECTED" };
 
 /** Steps from before events were recorded, as far as their time was saved. Nobody knows any more who took them. */
-function earlierSteps(steps: Step[], feed: FeedItem[]) {
+function earlierSteps(all: Step[], feed: FeedItem[]) {
+  const steps = all.filter((step) => step.at);
   return steps.flatMap(({ action, at }, index): FeedItem[] => {
     // Every step since then has its event. So of several rounds of offers, the last ones are recorded.
     const recorded = feed.filter((item) => item.kind === "event" && item.action === action).length;
@@ -247,17 +271,15 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
         },
       },
       workOrders: {
+        where: activeJob,
         select: {
+          ...jobTimes,
           workerId: true,
           amountAgorot: true,
           scope: true,
           schedule: true,
           duration: true,
           completionNotes: true,
-          assignedAt: true,
-          startedAt: true,
-          completedAt: true,
-          confirmedAt: true,
           closedAt: true,
           worker: { select: { user: { select: { name: true } } } },
           tenantFeedback: { select: { rating: true, comment: true } },
@@ -273,23 +295,21 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   const isOwner = viewer.role === "OWNER";
   const isTenant = viewer.role === "TENANT";
   const isWorker = viewer.role === "WORKER";
-  const [round, feed, rounds] = await Promise.all([
+  const [round, feed, rounds, pastJobs] = await Promise.all([
     isOwner ? openRound(viewer, requestId) : null,
-    feedOf(viewer, requestId),
+    feedOf(viewer, requestId, isWorker ? order.assignedAt : undefined),
     db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
+    isWorker ? [] : db.workOrder.findMany({ where: { requestId, endedAt: { not: null } }, orderBy: { assignedAt: "asc" }, select: jobTimes }),
   ]);
   const { status } = found;
   const endedAt = isOpen(status) ? null : (order?.closedAt ?? found.updatedAt);
   const steps: Step[] = [
     ...rounds.map(({ openedAt }): Step => ({ action: "TENDER_OPENED", at: openedAt })),
-    { action: "WORKER_CHOSEN", at: order?.assignedAt },
-    { action: "WORK_STARTED", at: order?.startedAt },
-    { action: "WORK_FINISHED", at: order?.completedAt },
-    { action: "WORK_CONFIRMED", at: order?.confirmedAt },
+    ...[...pastJobs, ...(order ? [order] : [])].flatMap(stepsOf),
     { action: ending[status] ?? "REQUEST_CLOSED", at: endedAt },
   ];
   const earlier = earlierSteps(isWorker ? steps.filter(({ action }) => jobEvents.includes(action)) : steps, feed);
-  const plannedFor = order?.schedule && !Number.isNaN(Date.parse(order.schedule)) ? new Date(order.schedule) : null;
+  const plannedFor = plannedDay(order?.schedule);
   const reported: FeedItem = { kind: "event", id: found.id, at: found.createdAt, author: found.tenant.name, action: "REPORTED", reason: null };
 
   return {
@@ -327,6 +347,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       cancel: isOwner
         ? (["SUBMITTED", "PROCUREMENT", "ASSIGNED", "IN_PROGRESS"] as string[]).includes(status)
         : isTenant && (["SUBMITTED", "PROCUREMENT"] as string[]).includes(status),
+      takeBack: isOwner && (["ASSIGNED", "IN_PROGRESS"] as string[]).includes(status),
+      giveBack: isWorker && (["ASSIGNED", "IN_PROGRESS"] as string[]).includes(status),
       start: isWorker && status === "ASSIGNED",
       finish: isWorker && status === "IN_PROGRESS",
       confirm: isTenant && status === "AWAITING_TENANT_CONFIRMATION",
@@ -338,6 +360,17 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       choosePrivacy: (isOwner || isTenant) && Boolean(order),
     },
   };
+}
+
+/** The tender of a job that this worker had. Its page stays open for them and says how the job ended. */
+export async function pastJob(viewer: Viewer, requestId: string) {
+  const job = await db.workOrder.findFirst({
+    where: { requestId, workerId: viewer.id, endedAt: { not: null } },
+    orderBy: { endedAt: "desc" },
+    select: { acceptedOfferId: true },
+  });
+  const offer = job && (await db.offer.findUnique({ where: { id: job.acceptedOfferId }, select: { procurementId: true } }));
+  return offer?.procurementId ?? null;
 }
 
 export type RequestDetails = NonNullable<Awaited<ReturnType<typeof requestDetails>>>;

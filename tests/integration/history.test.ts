@@ -4,7 +4,7 @@ import { db } from "@/server/db";
 import { requestDetails } from "@/server/queries/requests";
 import { cancelRequest, closeRequest } from "@/server/services/requests";
 import { closeTender, openTender } from "@/server/services/tenders";
-import { confirmWork, startWork } from "@/server/services/work";
+import { confirmWork, startWork, takeBackJob } from "@/server/services/work";
 import { days, repair } from "./world";
 
 /** The first version recorded no events, only the times of some steps. */
@@ -18,7 +18,7 @@ describe("the history of a request from before events were recorded", () => {
     await confirmWork(tenant, request.id);
     await closeRequest(owner, request.id);
     await forgetEvents(request.id);
-    await db.workOrder.update({ where: { requestId: request.id }, data: { startedAt: null, completedAt: null, confirmedAt: null } });
+    await db.workOrder.updateMany({ where: { requestId: request.id }, data: { startedAt: null, completedAt: null, confirmedAt: null } });
 
     expect(await steps(owner, request.id)).toEqual([`REPORTED ${tenant.name}`, "TENDER_OPENED -", "WORKER_CHOSEN -", "REQUEST_CLOSED -"]);
     // The search for a worker stays between the tenant and the owner, as in the history of newer requests.
@@ -30,6 +30,21 @@ describe("the history of a request from before events were recorded", () => {
     await forgetEvents(request.id);
     await startWork(plumber, request.id);
     expect(await steps(owner, request.id)).toEqual([`REPORTED ${tenant.name}`, "TENDER_OPENED -", "WORKER_CHOSEN -", `WORK_STARTED ${plumber.name}`]);
+  });
+
+  test("keeps an earlier worker when a new one is chosen", async () => {
+    const { owner, tenant, plumber, request } = await repair("working");
+    await forgetEvents(request.id);
+    await takeBackJob(owner, request.id, "He never came back");
+    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], brief: "Kitchen sink leak", deadline: null });
+    expect(await steps(owner, request.id)).toEqual([
+      `REPORTED ${tenant.name}`,
+      "TENDER_OPENED -",
+      "WORKER_CHOSEN -",
+      "WORK_STARTED -",
+      `JOB_TAKEN_BACK ${owner.name}`,
+      `TENDER_OPENED ${owner.name}`,
+    ]);
   });
 
   test("keeps the first question for offers when the owner asks again", async () => {

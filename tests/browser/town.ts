@@ -6,7 +6,7 @@ import { sendOfferMessage, submitOffer } from "@/server/services/offers";
 import { addUnits, createBuilding } from "@/server/services/properties";
 import { addComment, closeRequest, createRequest } from "@/server/services/requests";
 import { awardOffer, openTender } from "@/server/services/tenders";
-import { confirmWork, finishWork, rateWorker, startWork } from "@/server/services/work";
+import { confirmWork, finishWork, rateWorker, startWork, takeBackJob } from "@/server/services/work";
 import { reviewProfile, submitProfile } from "@/server/services/workers";
 import { days, joinUnit, offer, person } from "../integration/world";
 
@@ -93,13 +93,19 @@ export async function town() {
 
   const planned = await report(homes.a02, "Radiator in the living room stays cold");
   await choose(planned, worker);
-  await db.workOrder.update({ where: { requestId: planned }, data: { schedule: days(-1).toISOString() } });
+  await db.workOrder.updateMany({ where: { requestId: planned }, data: { schedule: days(-1).toISOString() } });
+  // This worker never came. The offer of somebody else counts again.
+  const replaced = await report(homes.a01, "The front door does not close any more");
+  const lost = await ask(replaced);
+  for (const bidder of workers.slice(0, 2)) await submitOffer(bidder, lost, offer());
+  await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: lost, workerId: worker.id } })).id, 1);
+  await takeBackJob(owner, replaced, "We waited for two days, and nobody came or answered the phone.");
   const invited = await ask(await report(homes.a01, "Blocked shower drain in the guest bathroom"));
 
   return {
     people: { admin, owner, landlord, tenant, worker },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, reported, offered, waiting, planned, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, reported, offered, waiting, planned, replaced, lost, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
   };
 }
 

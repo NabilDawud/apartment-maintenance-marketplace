@@ -508,7 +508,7 @@ enum OfferState {
   WITHDRAWN
   ACCEPTED
   NOT_SELECTED
-  DECLINED
+  DECLINED // It was accepted, but the job ended before the work was finished.
 }
 
 model WorkOrder {
@@ -536,11 +536,17 @@ model WorkOrder {
   confirmedAt DateTime?
   closedAt    DateTime?
 
+  // The job ended before the work was finished: the owner took it back, or the worker gave it back.
+  endedAt   DateTime?
+  endedById String?
+  endReason String?
+
   paymentRecord  PaymentRecord?
   tenantFeedback TenantFeedback?
   ownerFeedback  OwnerFeedback?
 
-  @@unique([requestId])
+  // One job that has not ended per request: partial unique index, see prisma/migrations.
+  @@index([requestId])
   @@index([workerId])
 }
 

@@ -8,12 +8,22 @@ The code for these rules is in `src/server/access.ts` (who sees what) and `src/d
 | --- | --- | --- |
 | Reported | Owner | Asks workers for offers, or rejects the request with a reason |
 | Offers | Workers, then the owner | Send offers; the owner compares and chooses |
-| Worker chosen | Worker | Starts the work |
+| Worker chosen | Worker | Starts the work, or gives the job back with a reason |
 | Work | Worker | Reports that it is finished |
 | Check | Tenant | Confirms the repair, or sends it back with a reason |
 | Closed | Owner | Closes the request |
 
 The owner can close a request without the tenant's answer after 3 days, or at once if the tenant has moved out. The tenant can cancel until a worker is chosen, and the owner until the work is finished, with a reason.
+
+## When a worker does not come
+
+- Until the work is finished, the owner can replace the worker, and the worker can give the job back. Both need a reason, which the owner, the tenant and that worker can read.
+- When the planned day has passed, or a week without a planned day, the request waits for the owner: ask the worker, or replace them. The worker can still start.
+- The request goes back to the offers. Offers that are still valid count again, and those workers are told. When there is none, the owner asks for new ones.
+- The earlier worker no longer sees the request, its address or the names. The page of their offer says how the job ended. They can't send another offer in the same round, but the owner can invite them to a new one.
+- The new worker does not see the comments and steps from before they were chosen.
+- The earlier job stays saved. It does not count as a finished job of that worker.
+- Lists say since when each open request has been waiting.
 
 ## Who sees what
 

@@ -14,7 +14,7 @@ describe("doing the work", () => {
     const { owner, tenant, plumber, request } = await repair("finished");
     await confirmWork(tenant, request.id);
     await closeRequest(owner, request.id);
-    const order = await db.workOrder.findUniqueOrThrow({ where: { requestId: request.id } });
+    const order = await db.workOrder.findFirstOrThrow({ where: { requestId: request.id } });
     for (const time of [order.startedAt, order.completedAt, order.confirmedAt, order.closedAt]) expect(time).toBeInstanceOf(Date);
     expect(await statusOf(request.id)).toBe("CLOSED");
     expect(await told(tenant)).toEqual(["membershipDecided", "workerAssigned", "workStarted", "workCompletionReady", "requestClosed"]);
@@ -46,7 +46,7 @@ describe("doing the work", () => {
     const { tenant, plumber, request } = await repair("chosen");
     const work = async () => (await requestDetails(tenant, request.id))?.work;
     expect(await work()).toMatchObject({ date: expect.any(Date), isDayPassed: false });
-    await db.workOrder.update({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
+    await db.workOrder.updateMany({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
     expect(await work()).toMatchObject({ date: expect.any(Date), isDayPassed: true });
     await startWork(plumber, request.id);
     expect(await work()).toMatchObject({ isDayPassed: false });
@@ -66,7 +66,7 @@ describe("doing the work", () => {
   test("the owner can close after three days without an answer, or when the tenant has left", async () => {
     const waiting = await repair("finished");
     await refused(closeRequest(waiting.owner, waiting.request.id), "TOO_EARLY");
-    await db.workOrder.update({ where: { requestId: waiting.request.id }, data: { completedAt: days(-3) } });
+    await db.workOrder.updateMany({ where: { requestId: waiting.request.id }, data: { completedAt: days(-3) } });
     expect((await openRequests(waiting.owner))[0]).toMatchObject({ mine: true, step: "closeWithoutAnswer" });
     await closeRequest(waiting.owner, waiting.request.id);
     expect(await statusOf(waiting.request.id)).toBe("CLOSED");

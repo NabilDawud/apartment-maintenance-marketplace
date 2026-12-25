@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { formatDate } from "@/domain/dates";
 import { limits } from "@/domain/limits";
 import { ANSWER_DAYS, isOpen } from "@/domain/request-flow";
+import { isolate } from "@/i18n/names";
 import type { Viewer } from "@/server/access";
 import { closeRequest, confirmWork, finishWork, sendBackWork, startWork } from "@/server/actions/requests";
 import type { RequestDetails } from "@/server/queries/requests";
@@ -10,6 +11,7 @@ import { ActionForm, SubmitButton } from "../ui/action-form";
 import { ActionDialog } from "../ui/dialog";
 import { TextArea } from "../ui/fields";
 import { Light } from "../ui/marks";
+import { ReplaceWorker } from "./end-job";
 import { useStepText } from "./rows";
 
 /** What happens next, and the button for it when it is this person's turn. */
@@ -27,8 +29,8 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
         <Light state={request.mine ? "lit" : open ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
         <div className="min-w-0 flex-1">
           <h2 className="text-section">{stepText(request)}</h2>
-          {open && t.has(key) && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn } as never)}</p>}
-          {request.work?.isDayPassed && request.can.comment && <p className="mt-1.5 max-w-prose font-medium">{t("request.dayPassed")}</p>}
+          {open && t.has(key) && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn, worker: isolate(request.workerName ?? "") } as never)}</p>}
+          {request.work?.isDayPassed && request.can.comment && request.step !== "lateStart" && <p className="mt-1.5 max-w-prose font-medium">{t("request.dayPassed")}</p>}
           {ended?.kind === "event" && ended.reason && (
             <p dir="auto" className="mt-1.5 max-w-prose whitespace-pre-line">
               {ended.reason}
@@ -42,8 +44,10 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
   );
 }
 
-function Actions({ request: { id: requestId, can } }: { request: RequestDetails }) {
+function Actions({ request }: { request: RequestDetails }) {
   const t = useTranslations("request");
+  const { id: requestId, can, step } = request;
+  if (step === "lateStart" && can.takeBack) return <ReplaceWorker request={request} className="mt-5" />;
   if (can.start) {
     return (
       <ActionForm action={startWork} fields={{ requestId }} className="mt-5">

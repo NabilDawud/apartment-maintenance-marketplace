@@ -1,5 +1,5 @@
 import { DomainError } from "@/domain/errors";
-import { assertRole, type Tx, type Viewer } from "@/server/access";
+import { activeJob, assertRole, availableWorker, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 import { moveRequest, requestFor } from "./requests";
@@ -53,6 +53,64 @@ export async function sendBackWork(viewer: Viewer, requestId: string, reason: st
     await tx.workOrder.update({ where: { id: job.workOrder.id }, data: { completedAt: null } });
     const event = await recordEvent(tx, viewer.id, requestId, "WORK_SENT_BACK", reason);
     await notify(tx, [job.workOrder.workerId, ...job.managers], "workSentBack", event.id, job.params);
+  });
+}
+
+/**
+ * Makes the other offers of a round count again when the chosen worker does not do the job.
+ * Null when none of them can be chosen now: then the owner has to ask for new ones.
+ */
+async function reopenRound(tx: Tx, procurementId: string, now: Date) {
+  const others = { procurementId, state: "NOT_SELECTED" } as const;
+  if (!(await tx.offer.count({ where: { ...others, validUntil: { gt: now }, worker: availableWorker } }))) return null;
+  const offers = await tx.offer.findMany({ where: others, select: { workerId: true } });
+  await tx.offer.updateMany({ where: others, data: { state: "SUBMITTED" } });
+  await tx.procurement.update({ where: { id: procurementId }, data: { state: "OPEN", awardedAt: null, closedAt: null } });
+  return offers.map((offer) => offer.workerId);
+}
+
+/** Ends a job before the work is finished. The request goes back to choosing a worker, and the job stays saved with the reason. */
+async function endJob(tx: Tx, viewer: Viewer, requestId: string, reason: string) {
+  const now = new Date();
+  const job = await jobFor(tx, viewer, requestId);
+  await moveRequest(tx, requestId, ["ASSIGNED", "IN_PROGRESS"], "PROCUREMENT");
+  const { count } = await tx.workOrder.updateMany({ where: { id: job.workOrder.id, ...activeJob }, data: { endedAt: now, endedById: viewer.id, endReason: reason } });
+  if (!count) throw new DomainError("REQUEST_CHANGED");
+
+  const { workerId } = job.workOrder;
+  const { acceptedOfferId } = await tx.workOrder.findUniqueOrThrow({ where: { id: job.workOrder.id }, select: { acceptedOfferId: true } });
+  const { procurementId } = await tx.offer.update({ where: { id: acceptedOfferId }, data: { state: "DECLINED" } });
+  await tx.tenderInvitation.upsert({
+    where: { procurementId_workerId: { procurementId, workerId } },
+    create: { procurementId, workerId, response: "DECLINED" },
+    update: { response: "DECLINED" },
+  });
+  const waiting = await reopenRound(tx, procurementId, now);
+  if (waiting) await notify(tx, waiting, "offerOpenAgain", job.workOrder.id, { tenderId: procurementId, requestTitle: job.title });
+  return { ...job, workerId, tenderId: procurementId };
+}
+
+/** The worker does not come, or does not finish: the owner takes the job back and chooses someone else. */
+export async function takeBackJob(viewer: Viewer, requestId: string, reason: string) {
+  assertRole(viewer, "OWNER");
+  await db.$transaction(async (tx) => {
+    const job = await endJob(tx, viewer, requestId, reason);
+    const event = await recordEvent(tx, viewer.id, requestId, "JOB_TAKEN_BACK", reason);
+    // The worker can't open the request any more, but the page of the offer says what happened.
+    await notify(tx, job.workerId, "jobTakenBack", event.id, { tenderId: job.tenderId, requestTitle: job.title });
+    await notify(tx, [job.tenantId, ...job.managers.filter((id) => id !== viewer.id)], "workerReplaced", event.id, job.params);
+  });
+}
+
+/** The worker can't do the job. Returns the tender, whose page stays open for them. */
+export async function giveBackJob(viewer: Viewer, requestId: string, reason: string) {
+  assertRole(viewer, "WORKER");
+  return db.$transaction(async (tx) => {
+    const job = await endJob(tx, viewer, requestId, reason);
+    const event = await recordEvent(tx, viewer.id, requestId, "JOB_GIVEN_BACK", reason);
+    await notify(tx, job.managers, "jobGivenBack", event.id, job.params);
+    await notify(tx, job.tenantId, "workerReplaced", event.id, job.params);
+    return job.tenderId;
   });
 }
 

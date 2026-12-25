@@ -36,6 +36,16 @@ export const addComment = formAction(async (viewer, form) => {
   await requests.addComment(viewer, form.id("requestId"), form.text("text", limits.comment), audience);
 });
 
+export const takeBackJob = formAction(async (viewer, form) => {
+  await work.takeBackJob(viewer, form.id("requestId"), form.text("reason", limits.reason));
+  return "jobTakenBack";
+});
+
+export const giveBackJob = formAction(async (viewer, form) => {
+  const tenderId = await work.giveBackJob(viewer, form.id("requestId"), form.text("reason", limits.reason));
+  return { code: "jobGivenBack", to: `/tenders/${tenderId}` };
+});
+
 export const startWork = formAction(async (viewer, form) => {
   await work.startWork(viewer, form.id("requestId"));
   return "workStarted";
