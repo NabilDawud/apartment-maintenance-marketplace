@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import { Filters } from "@/components/shell/filters";
 import { Empty, Page } from "@/components/shell/page";
 import { TradeMark } from "@/components/tenders/rows";
 import { CategoryIcon } from "@/components/ui/category-icon";
 import { Rating } from "@/components/ui/marks";
 import { Row, Rows } from "@/components/ui/rows";
 import { nameIn, namesIn } from "@/i18n/names";
-import { Link } from "@/i18n/navigation";
 import { activeCategories, listWorkers } from "@/server/queries/workers";
 import { requireViewer } from "@/server/session";
 
@@ -23,20 +23,15 @@ export default async function WorkersPage({ searchParams }: PageProps<"/[locale]
 
   return (
     <Page title={t("title")} intro={t("text")}>
-      <nav aria-label={t("trades")} className="mb-6 flex flex-wrap gap-2.5">
-        {filters.map(({ code, label }) => (
-          <Link
-            key={label}
-            href={{ pathname: "/workers", query: code ? { category: code } : {} }}
-            scroll={false}
-            aria-current={code === chosen?.code ? "true" : undefined}
-            className="inline-flex min-h-11 items-center gap-2.5 rounded-control border-[1.5px] border-field bg-white px-4 font-medium transition-colors hover:border-ink aria-[current=true]:border-plate aria-[current=true]:bg-plate aria-[current=true]:text-white"
-          >
-            {code && <CategoryIcon code={code} className="size-5" />}
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <Filters
+        label={t("trades")}
+        filters={filters.map(({ code, label }) => ({
+          href: { pathname: "/workers", query: code ? { category: code } : {} },
+          label,
+          icon: code && <CategoryIcon code={code} className="size-5" />,
+          active: code === chosen?.code,
+        }))}
+      />
       {workers.length ? (
         <Rows>
           {workers.map((worker) => (

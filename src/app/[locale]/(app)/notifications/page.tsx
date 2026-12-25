@@ -64,6 +64,7 @@ export default async function NotificationsPage() {
                         {t.has(key) ? t(key, { decision: row.params.decision ?? "" }) : t("other")}
                       </span>
                       {about(row.params) && <span className="mt-0.5 block wrap-anywhere">{about(row.params)}</span>}
+                      {row.params.reason && <span className="mt-0.5 block wrap-anywhere">{t("reason", { reason: isolate(row.params.reason) })}</span>}
                       <span className="mt-0.5 block text-sm text-muted">{row.params.actorName ? ui("byline", { name: isolate(row.params.actorName), date }) : date}</span>
                     </span>
                   </button>

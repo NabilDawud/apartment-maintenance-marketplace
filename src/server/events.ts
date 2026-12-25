@@ -45,6 +45,25 @@ export const requestEvents = [
 
 export type RequestEvent = (typeof requestEvents)[number];
 
+/** What administrators decide about a person. `people.decisions` in src/messages has the texts. */
+export const personEvents = [
+  "WORKER_SUSPENDED",
+  "WORKER_REINSTATED",
+  "ACCOUNT_SWITCHED_OFF",
+  "ACCOUNT_SWITCHED_ON",
+  "COMMENT_HIDDEN",
+  "COMMENT_SHOWN",
+  "RATING_HIDDEN",
+  "RATING_SHOWN",
+] as const;
+
+export type PersonEvent = (typeof personEvents)[number];
+
+/** Remembers a decision about a person. Only administrators read it. */
+export async function recordDecision(tx: Tx, actorId: string, personId: string, action: PersonEvent, reason: string | null = null) {
+  return tx.auditEvent.create({ data: { actorId, action, resourceType: "PERSON", resourceId: personId, reason } });
+}
+
 /** Adds a line to the history of a request. Everyone on the request can read it, so it never contains prices. */
 export async function recordEvent(tx: Tx, actorId: string, requestId: string, action: RequestEvent, reason?: string | null) {
   return tx.auditEvent.create({ data: { actorId, action, resourceType: "REQUEST", resourceId: requestId, reason: reason || null } });

@@ -1,11 +1,11 @@
 "use client";
 
 import type { Role } from "@prisma/client";
-import { Bell, Building2, ClipboardList, DoorOpen, HardHat, House, IdCard, Megaphone, UserRound, UserRoundCheck, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Building2, ClipboardList, DoorOpen, HardHat, House, IdCard, Megaphone, UserRound, UserRoundCheck, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 
-type Key = "home" | "requests" | "jobs" | "tenders" | "buildings" | "units" | "unitsMany" | "workers" | "reviews" | "profile" | "notifications" | "account";
+type Key = "home" | "requests" | "jobs" | "tenders" | "buildings" | "units" | "unitsMany" | "workers" | "people" | "reviews" | "profile" | "notifications" | "account";
 type Item = { href: string; key: Key; icon: LucideIcon };
 
 const home: Item = { href: "/dashboard", key: "home", icon: House };
@@ -16,7 +16,7 @@ const items: Record<Role, Item[]> = {
   OWNER: [home, requests, { href: "/properties", key: "buildings", icon: Building2 }, workers],
   TENANT: [home, requests, { href: "/properties", key: "units", icon: DoorOpen }, workers],
   WORKER: [home, { href: "/tenders", key: "tenders", icon: Megaphone }, { href: "/requests", key: "jobs", icon: Wrench }, { href: "/profile", key: "profile", icon: IdCard }],
-  SUPER_ADMIN: [home, { href: "/reviews", key: "reviews", icon: UserRoundCheck }, requests, workers],
+  SUPER_ADMIN: [home, { href: "/reviews", key: "reviews", icon: UserRoundCheck }, requests, { href: "/people", key: "people", icon: Users }],
 };
 
 const notifications: Item = { href: "/notifications", key: "notifications", icon: Bell };
@@ -71,7 +71,7 @@ export function BottomMenu(menu: Menu) {
   return (
     <nav aria-label={t("label")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       {itemsFor(menu).map(({ href, key, icon: Icon }) => (
-        <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-1 text-[min(0.8125rem,4.5vw)] font-medium leading-5 text-muted aria-[current=page]:text-plate max-[22rem]:text-[min(0.75rem,4.5vw)]">
+        <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-[4px] text-[min(0.8125rem,4.5vw)] font-medium leading-5 text-muted aria-[current=page]:text-plate max-[22rem]:text-[min(0.75rem,4.5vw)]">
           <span className="grid h-7 w-12 place-items-center rounded-plate group-aria-[current=page]:bg-plate group-aria-[current=page]:text-white">
             <Icon aria-hidden className="size-5" />
           </span>

@@ -33,6 +33,12 @@ export const notificationKeys = [
   "commentAdded",
   "workerProfileSubmitted",
   "workerProfileReviewed",
+  "workerSuspended",
+  "workerReinstated",
+  "jobWorkerSuspended",
+  "jobWorkerGone",
+  "commentHidden",
+  "ratingHidden",
 ] as const;
 
 export type NotificationKey = (typeof notificationKeys)[number];
@@ -46,10 +52,13 @@ export type NotificationParams = {
   buildingName?: string;
   decision?: string;
   rating?: number;
+  /** What an administrator wrote. */
+  reason?: string;
 };
 
 const toTender: string[] = ["tenderInvitationReceived", "tenderClosed", "offerNotSelected", "offerOpenAgain", "jobTakenBack"];
 const toRequestById: string[] = ["maintenanceRequestCreated", "workCompletionReady"];
+const toProfile: string[] = ["workerProfileReviewed", "workerSuspended", "workerReinstated"];
 const toProperties: string[] = ["membershipRequested", "membershipDecided", "tenancyEnded", "tenantLeft", "unitOwnershipRequested", "unitOwnershipDecided", "unitMoved"];
 
 /** The page a notification opens. Older notifications carry less detail, so they fall back to a list. */
@@ -60,6 +69,6 @@ export function notificationPath(key: string, resourceId: string, params: Notifi
   if (toRequestById.includes(key)) return `/requests/${resourceId}`;
   if (toProperties.includes(key)) return "/properties";
   if (key === "workerProfileSubmitted") return "/reviews";
-  if (key === "workerProfileReviewed") return "/profile";
+  if (toProfile.includes(key)) return "/profile";
   return "/requests";
 }

@@ -30,7 +30,8 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
         <div className="min-w-0 flex-1">
           <h2 className="text-section">{stepText(request)}</h2>
           {open && t.has(key) && <p className="mt-1.5 max-w-prose">{t(key, { days: ANSWER_DAYS, date: finishedOn, worker: isolate(request.workerName ?? "") } as never)}</p>}
-          {request.work?.isDayPassed && request.can.comment && request.step !== "lateStart" && <p className="mt-1.5 max-w-prose font-medium">{t("request.dayPassed")}</p>}
+          {request.work?.isDayPassed && request.can.comment && request.step !== "lateStart" && request.step !== "workerGone" && <p className="mt-1.5 max-w-prose font-medium">{t("request.dayPassed")}</p>}
+          {request.work?.isSuspended && <p className="mt-1.5 max-w-prose font-medium">{t("request.workerSuspended", { worker: isolate(request.work.workerName) })}</p>}
           {ended?.kind === "event" && ended.reason && (
             <p dir="auto" className="mt-1.5 max-w-prose whitespace-pre-line">
               {ended.reason}
@@ -47,7 +48,7 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
 function Actions({ request }: { request: RequestDetails }) {
   const t = useTranslations("request");
   const { id: requestId, can, step } = request;
-  if (step === "lateStart" && can.takeBack) return <ReplaceWorker request={request} className="mt-5" />;
+  if ((step === "lateStart" || step === "workerGone") && can.takeBack) return <ReplaceWorker request={request} look={step === "workerGone" ? "primary" : undefined} className="mt-5" />;
   if (can.start) {
     return (
       <ActionForm action={startWork} fields={{ requestId }} className="mt-5">

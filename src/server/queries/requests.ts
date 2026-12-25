@@ -1,7 +1,7 @@
 import type { Prisma, RequestStatus } from "@prisma/client";
 import { isDayPassed } from "@/domain/dates";
-import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, type FlowState } from "@/domain/request-flow";
-import { activeJob, availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
+import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, RUNNING, type FlowState } from "@/domain/request-flow";
+import { activeJob, assertRole, availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import type { RequestEvent } from "@/server/events";
 import { workerRecords } from "./workers";
@@ -28,7 +28,7 @@ const rowSelect = {
       invitations: { where: { worker: availableWorker }, select: { workerId: true, response: true } },
     },
   },
-  workOrders: { where: activeJob, select: { assignedAt: true, schedule: true, completedAt: true, worker: { select: { user: { select: { name: true } } } } } },
+  workOrders: { where: activeJob, select: { assignedAt: true, schedule: true, completedAt: true, worker: { select: { user: { select: { name: true, isActive: true } } } } } },
 } satisfies Prisma.MaintenanceRequestSelect;
 
 type Row = Prisma.MaintenanceRequestGetPayload<{ select: typeof rowSelect }>;
@@ -62,15 +62,15 @@ function flowOf(row: Row, now: Date): FlowState {
     tender: openTender(row, now),
     completedAt: job ? (job.completedAt ?? row.updatedAt) : null,
     tenancyEnded: row.tenancy.endedAt !== null,
-    job: job ? { chosenAt: job.assignedAt, plannedFor: plannedDay(job.schedule) } : null,
+    job: job ? { chosenAt: job.assignedAt, plannedFor: plannedDay(job.schedule), isGone: !job.worker.user.isActive } : null,
   };
 }
 
 function toRow(viewer: Viewer, row: Row, now: Date) {
   const flow = flowOf(row, now);
   // Only the owner sees "no answer, you can close it" and "not started yet, you can replace the worker".
-  // For the tenant it stays their turn to answer, and for the worker to start.
-  const { who, step } = nextStep(viewer.role === "OWNER" ? flow : { ...flow, completedAt: now, tenancyEnded: false, job: null }, now);
+  // For the tenant it stays their turn to answer, and for the worker to start. But nobody waits for a worker who is gone.
+  const { who, step } = nextStep(viewer.role === "OWNER" ? flow : { ...flow, completedAt: now, tenancyEnded: false, job: flow.job?.isGone ? flow.job : null }, now);
   const { prices = [], lapsedOffers = 0, firstOfferAt = null, deadline = null } = openTender(row, now) ?? {};
   // Offers and days that pass do not change the request, all other steps do.
   const began = step === "chooseOffer" ? firstOfferAt : step === "noOffers" ? deadline : null;
@@ -106,9 +106,19 @@ const byAttention = (a: RequestRow, b: RequestRow) =>
 
 /** Requests that are not finished: first those waiting for this person, then urgent ones, then the latest. */
 export async function openRequests(viewer: Viewer, unitId?: string) {
+  return openRows(viewer, unitId ? { unitId } : {});
+}
+
+/** For administrators: the open requests that somebody else is part of. */
+export async function openRequestsOf(viewer: Viewer, person: Viewer) {
+  assertRole(viewer, "SUPER_ADMIN");
+  return person.role === "SUPER_ADMIN" ? [] : openRows(viewer, visibleRequests(person));
+}
+
+async function openRows(viewer: Viewer, only: Prisma.MaintenanceRequestWhereInput) {
   const now = new Date();
   const rows = await db.maintenanceRequest.findMany({
-    where: { AND: [visibleRequests(viewer), { status: { notIn: FINISHED } }, unitId ? { unitId } : {}] },
+    where: { AND: [visibleRequests(viewer), { status: { notIn: FINISHED } }, only] },
     select: rowSelect,
     orderBy: { updatedAt: "desc" },
     take: 200,
@@ -129,7 +139,7 @@ export async function finishedRequests(viewer: Viewer, page = 1, unitId?: string
 }
 
 export type FeedItem =
-  | { kind: "comment"; id: string; at: Date; author: string; mine: boolean; text: string; isPrivate: boolean }
+  | { kind: "comment"; id: string; at: Date; author: string; mine: boolean; text: string; isPrivate: boolean; isHidden: boolean; hiddenReason: string | null }
   | { kind: "event"; id: string; at: Date; author: string | null; action: RequestEvent | "REPORTED"; reason: string | null };
 
 const jobEvents: RequestEvent[] = ["WORKER_CHOSEN", "WORK_STARTED", "WORK_FINISHED", "WORK_SENT_BACK", "WORK_CONFIRMED", "REQUEST_CLOSED", "REQUEST_CANCELLED"];
@@ -139,7 +149,7 @@ async function feedOf(viewer: Viewer, requestId: string, from?: Date): Promise<F
   const [comments, events] = await Promise.all([
     db.comment.findMany({
       where: { requestId, ...visibleComments(viewer), createdAt: { gte: from } },
-      select: { id: true, text: true, audience: true, createdAt: true, authorId: true, author: { select: { name: true } } },
+      select: { id: true, text: true, audience: true, createdAt: true, authorId: true, author: { select: { name: true } }, hiddenAt: true, hiddenReason: true },
       orderBy: { createdAt: "asc" },
     }),
     db.auditEvent.findMany({
@@ -157,6 +167,8 @@ async function feedOf(viewer: Viewer, requestId: string, from?: Date): Promise<F
       mine: comment.authorId === viewer.id,
       text: comment.text,
       isPrivate: comment.audience === "TENANT_OWNER",
+      isHidden: comment.hiddenAt !== null,
+      hiddenReason: comment.hiddenReason,
     })),
     ...events.map((event): FeedItem => ({
       kind: "event",
@@ -209,6 +221,12 @@ const offerSelect = {
   worker: { select: { status: true, user: { select: { name: true, isActive: true } } } },
   messages: { select: { id: true, message: true, createdAt: true, authorId: true, author: { select: { name: true } } }, orderBy: { createdAt: "asc" } },
 } satisfies Prisma.OfferSelect;
+
+/** A hidden rating is there only for the person who wrote it. */
+function ratingFor(feedback: { rating: number; comment: string | null; hiddenAt: Date | null } | null, isAuthor: boolean) {
+  if (!feedback || (feedback.hiddenAt && !isAuthor)) return null;
+  return { rating: feedback.rating, comment: feedback.comment, isHidden: feedback.hiddenAt !== null };
+}
 
 /** The open round with its offers, cheapest first. Only for the people who manage the request. */
 async function openRound(viewer: Viewer, requestId: string) {
@@ -281,9 +299,9 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           duration: true,
           completionNotes: true,
           closedAt: true,
-          worker: { select: { user: { select: { name: true } } } },
-          tenantFeedback: { select: { rating: true, comment: true } },
-          ownerFeedback: { select: { rating: true, comment: true } },
+          worker: { select: { status: true, user: { select: { name: true, isActive: true } } } },
+          tenantFeedback: { select: { tenantId: true, rating: true, comment: true, hiddenAt: true } },
+          ownerFeedback: { select: { ownerId: true, rating: true, comment: true, hiddenAt: true } },
         },
       },
     },
@@ -338,7 +356,12 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           isDayPassed: status === "ASSIGNED" && plannedFor !== null && isDayPassed(plannedFor, now),
           duration: order.duration,
           notes: order.completionNotes,
-          ratings: { tenant: order.tenantFeedback, owner: order.ownerFeedback },
+          ratings: {
+            tenant: ratingFor(order.tenantFeedback, order.tenantFeedback?.tenantId === viewer.id),
+            owner: ratingFor(order.ownerFeedback, order.ownerFeedback?.ownerId === viewer.id),
+          },
+          /** The worker may finish this job, but gets no new ones. Only the owner decides whether that is all right. */
+          isSuspended: isOwner && RUNNING.includes(status) && order.worker.status === "SUSPENDED" && order.worker.user.isActive,
         }
       : null,
     can: {
@@ -347,8 +370,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       cancel: isOwner
         ? (["SUBMITTED", "PROCUREMENT", "ASSIGNED", "IN_PROGRESS"] as string[]).includes(status)
         : isTenant && (["SUBMITTED", "PROCUREMENT"] as string[]).includes(status),
-      takeBack: isOwner && (["ASSIGNED", "IN_PROGRESS"] as string[]).includes(status),
-      giveBack: isWorker && (["ASSIGNED", "IN_PROGRESS"] as string[]).includes(status),
+      takeBack: isOwner && RUNNING.includes(status),
+      giveBack: isWorker && RUNNING.includes(status),
       start: isWorker && status === "ASSIGNED",
       finish: isWorker && status === "IN_PROGRESS",
       confirm: isTenant && status === "AWAITING_TENANT_CONFIRMATION",
@@ -358,6 +381,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       ),
       comment: viewer.role !== "SUPER_ADMIN",
       choosePrivacy: (isOwner || isTenant) && Boolean(order),
+      /** Hide comments, and show them again. */
+      moderate: viewer.role === "SUPER_ADMIN",
     },
   };
 }

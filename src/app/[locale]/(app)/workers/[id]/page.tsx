@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Empty, Page, Section } from "@/components/shell/page";
+import { ButtonLink } from "@/components/ui/button";
 import { Fact, Facts } from "@/components/ui/facts";
 import { Rating } from "@/components/ui/marks";
 import { Reviews } from "@/components/workers/reviews";
@@ -11,20 +12,32 @@ import { workerPage } from "@/server/queries/workers";
 import { requireViewer } from "@/server/session";
 
 const load = cache(async (id: string) => {
-  const worker = await workerPage(await requireViewer("OWNER", "TENANT", "SUPER_ADMIN"), id);
+  const viewer = await requireViewer("OWNER", "TENANT", "SUPER_ADMIN");
+  const worker = await workerPage(viewer, id);
   if (!worker) notFound();
-  return worker;
+  return { viewer, worker };
 });
 
 export async function generateMetadata({ params }: PageProps<"/[locale]/workers/[id]">): Promise<Metadata> {
-  return { title: (await load((await params).id)).name };
+  return { title: (await load((await params).id)).worker.name };
 }
 
 export default async function WorkerPage({ params }: PageProps<"/[locale]/workers/[id]">) {
-  const worker = await load((await params).id);
-  const [t, locale] = await Promise.all([getTranslations("workers"), getLocale()]);
+  const { viewer, worker } = await load((await params).id);
+  const [t, people, locale] = await Promise.all([getTranslations("workers"), getTranslations("people"), getLocale()]);
   return (
-    <Page back={{ href: "/workers", label: t("title") }} title={<bdi>{worker.name}</bdi>} intro={<Rating rating={worker.rating} ratings={worker.ratings} />}>
+    <Page
+      back={{ href: "/workers", label: t("title") }}
+      title={<bdi>{worker.name}</bdi>}
+      intro={<Rating rating={worker.rating} ratings={worker.ratings} />}
+      actions={
+        viewer.role === "SUPER_ADMIN" && (
+          <ButtonLink href={`/people/${worker.id}`} look="secondary">
+            {people("manage")}
+          </ButtonLink>
+        )
+      }
+    >
       <div className="grid gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_18.5rem]">
         <Facts className="content-start sm:grid-cols-2 lg:order-last lg:grid-cols-1">
           {worker.isAvailable && (

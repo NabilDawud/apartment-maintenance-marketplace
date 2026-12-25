@@ -63,8 +63,11 @@ export const availableWorker = { status: "APPROVED", user: { isActive: true } } 
 /** The same rule for a worker who is already loaded. */
 export const isAvailable = (worker: { status: ProfileStatus; user: { isActive: boolean } }) => worker.status === "APPROVED" && worker.user.isActive;
 
-/** Private notes stay between tenant and owner. Workers and administrators see only what is shared with the job. */
+/** Comments an administrator may read, and so also hide. Private notes stay between tenant and owner. */
+export const sharedComments = { audience: "JOB_PARTICIPANTS" } satisfies Prisma.CommentWhereInput;
+
+/** Workers and administrators see only what is shared with the job. Hidden comments are there only for administrators. */
 export function visibleComments(viewer: Viewer): Prisma.CommentWhereInput {
-  const hidden = { hiddenAt: null };
-  return viewer.role === "TENANT" || viewer.role === "OWNER" ? hidden : { ...hidden, audience: "JOB_PARTICIPANTS" };
+  if (viewer.role === "SUPER_ADMIN") return sharedComments;
+  return { hiddenAt: null, ...(viewer.role === "WORKER" ? sharedComments : {}) };
 }

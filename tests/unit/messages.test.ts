@@ -7,7 +7,7 @@ import { stages } from "@/domain/request-flow";
 import { successCodes } from "@/domain/results";
 import ar from "@/messages/ar.json";
 import en from "@/messages/en.json";
-import { requestEvents } from "@/server/events";
+import { personEvents, requestEvents } from "@/server/events";
 
 type Tree = { [key: string]: string | Tree };
 
@@ -57,6 +57,7 @@ describe("translations", () => {
     has(Object.values(Role), en.roles);
     has(Object.values(ProfileStatus), en.profile);
     has(requestEvents, en.events);
+    has(personEvents, en.people.decisions);
     has(stages, en.stages);
     has(Object.keys(en.steps.action), en.steps.mine);
     has(Object.keys(en.steps.action), en.steps.other);

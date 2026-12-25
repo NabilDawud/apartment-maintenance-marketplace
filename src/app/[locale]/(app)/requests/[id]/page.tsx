@@ -143,8 +143,8 @@ async function Rate({ requestId }: { requestId: string }) {
 async function Side({ request, viewer }: Awaited<ReturnType<typeof load>>) {
   const t = await getTranslations("request");
   const { can } = request;
-  // When the worker is late, the next step offers this already.
-  const canReplace = can.takeBack && request.step !== "lateStart";
+  // When the worker is late or gone, the next step offers this already.
+  const canReplace = can.takeBack && request.step !== "lateStart" && request.step !== "workerGone";
   const mine = viewer.role === "TENANT" ? request.work?.ratings.tenant : viewer.role === "OWNER" ? request.work?.ratings.owner : null;
   return (
     <>
@@ -154,6 +154,7 @@ async function Side({ request, viewer }: Awaited<ReturnType<typeof load>>) {
           <h2 className="text-section">{t("rated")}</h2>
           <p className="mt-2 font-medium">{t("stars", { count: mine.rating })}</p>
           {mine.comment && <p dir="auto">{mine.comment}</p>}
+          {mine.isHidden && <p className="mt-1 text-muted">{t("ratingHidden")}</p>}
         </section>
       )}
       {(can.reject || can.cancel || canReplace || can.giveBack) && (

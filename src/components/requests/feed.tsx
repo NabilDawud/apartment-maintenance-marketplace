@@ -2,9 +2,11 @@ import { Lock } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { formatDateTime } from "@/domain/dates";
 import { limits } from "@/domain/limits";
+import { showComment } from "@/server/actions/people";
 import { addComment } from "@/server/actions/requests";
 import { isolate } from "@/i18n/names";
 import type { FeedItem, RequestDetails } from "@/server/queries/requests";
+import { HideComment, HiddenNote } from "../people/hide";
 import { ActionForm, SubmitButton } from "../ui/action-form";
 import { CheckField, TextArea } from "../ui/fields";
 
@@ -12,6 +14,7 @@ import { CheckField, TextArea } from "../ui/fields";
 export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" | "can"> }) {
   const t = useTranslations("request");
   const events = useTranslations("events");
+  const people = useTranslations("people");
   const ui = useTranslations("ui");
   const locale = useLocale();
   const byline = ({ author, at }: FeedItem) => {
@@ -50,6 +53,17 @@ export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" 
                 <p dir="auto" className="mt-1 whitespace-pre-line">
                   {item.text}
                 </p>
+                {item.isHidden && <HiddenNote reason={item.hiddenReason} />}
+                {request.can.moderate &&
+                  (item.isHidden ? (
+                    <ActionForm action={showComment} fields={{ commentId: item.id }}>
+                      <SubmitButton look="quiet" className="-ms-2">
+                        {people("showComment")}
+                      </SubmitButton>
+                    </ActionForm>
+                  ) : (
+                    <HideComment commentId={item.id} />
+                  ))}
               </div>
             )}
           </li>
