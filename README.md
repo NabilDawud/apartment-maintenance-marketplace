@@ -53,8 +53,9 @@ If the address already has an account, the script changes nothing and tells you 
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the app and reloads it when you change a file |
-| `npm test` | Runs all tests. They need `TEST_DATABASE_URL`, a database whose name ends in `_test` |
+| `npm test` | Runs all tests that need no browser. They need `TEST_DATABASE_URL`, a database whose name ends in `_test` |
 | `npm run test:unit` | Runs only the tests that need no database |
+| `npm run test:browser` | Builds the app and checks its pages in a real browser. Needs `TEST_DATABASE_URL` too, and once `npx playwright install chromium` |
 | `npm run typecheck` and `npm run lint` | Check the code |
 | `npm run db:migrate` | Creates a migration after you change `prisma/schema.prisma` |
 | `npm run db:deploy` | Applies new migrations |
