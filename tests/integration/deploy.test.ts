@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { readdirSync } from "node:fs";
 import { afterEach, expect, test } from "vitest";
 import { db } from "@/server/db";
@@ -60,3 +61,34 @@ test("a migration that fails also fails the build, and leaves nothing half done"
   expect(said).toContain("does not go online");
   expect(await tables()).toEqual(["_prisma_migrations"]);
 });
+
+/** A door in front of the database that keeps everyone waiting, as Neon does while a sleeping database wakes up. */
+const slowDoor = `
+  const net = require("node:net");
+  const [host, port, wait] = process.argv.slice(1);
+  net.createServer((visitor) => {
+    visitor.on("error", () => {});
+    setTimeout(() => {
+      const database = net.connect(Number(port), host).on("error", () => visitor.destroy());
+      visitor.pipe(database).pipe(visitor);
+    }, Number(wait));
+  }).listen(0, "127.0.0.1", function () { console.log(this.address().port); });
+`;
+
+test("a production build waits for a database that is still waking up", async () => {
+  const url = new URL(address());
+  const door = spawn(process.execPath, ["-e", slowDoor, url.hostname, url.port || "5432", "7000"], { stdio: ["ignore", "pipe", "inherit"] });
+  try {
+    const [port] = await once(door.stdout, "data");
+    url.hostname = "127.0.0.1";
+    url.port = String(port).trim();
+
+    const { status, said } = deploy({ VERCEL_ENV: "production", DATABASE_URL_UNPOOLED: url.href });
+
+    expect(said).not.toContain("P1001");
+    expect(status).toBe(0);
+    expect(await tables()).toContain("User");
+  } finally {
+    door.kill();
+  }
+}, 60_000);
