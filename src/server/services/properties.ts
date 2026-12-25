@@ -62,8 +62,11 @@ export async function updateBuilding(viewer: Viewer, buildingId: string, input: 
 export async function archiveBuilding(viewer: Viewer, buildingId: string) {
   await db.$transaction(async (tx) => {
     await ownBuilding(tx, viewer, buildingId);
-    const blocked = await tx.unit.count({ where: { buildingId, archivedAt: null, OR: [inUse, { ownerId: { not: viewer.id } }] } });
-    if (blocked) throw new DomainError("BUILDING_IN_USE");
+    const [units, shared] = await Promise.all([
+      tx.unit.count({ where: { buildingId, archivedAt: null, OR: [inUse, { ownerId: { not: viewer.id } }] } }),
+      tx.maintenanceRequest.count({ where: { buildingId, status: { notIn: FINISHED } } }),
+    ]);
+    if (units || shared) throw new DomainError("BUILDING_IN_USE");
     await rejectWaiting(tx, viewer, { buildingId });
     await tx.unit.updateMany({ where: { buildingId, archivedAt: null }, data: { archivedAt: new Date() } });
     await tx.building.update({ where: { id: buildingId }, data: { archivedAt: new Date() } });

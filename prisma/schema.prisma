@@ -253,7 +253,9 @@ model Building {
   canManageUnitRequests Boolean   @default(false)
   archivedAt            DateTime?
 
-  units Unit[]
+  units    Unit[]
+  // Only those about its shared parts.
+  requests MaintenanceRequest[]
 
   @@index([ownerId])
 }
@@ -353,15 +355,23 @@ model Tenancy {
 }
 
 model MaintenanceRequest {
-  id          String  @id @default(cuid())
-  unitId      String
-  unit        Unit    @relation(fields: [unitId], references: [id])
-  tenancyId   String
-  tenancy     Tenancy @relation(fields: [tenancyId], references: [id])
-  tenantId    String
-  tenant      User    @relation("Tenant", fields: [tenantId], references: [id])
+  id String @id @default(cuid())
+
+  // Where it is: a unit, or the shared parts of a building. Always one of the two: check constraint, see prisma/migrations.
+  unitId     String?
+  unit       Unit?     @relation(fields: [unitId], references: [id], onDelete: Restrict)
+  buildingId String?
+  building   Building? @relation(fields: [buildingId], references: [id], onDelete: Restrict)
+
+  // Who lives there and confirms the repair. Empty when nobody does: then the owner checks it.
+  tenancyId String?
+  tenancy   Tenancy? @relation(fields: [tenancyId], references: [id], onDelete: Restrict)
+  tenantId  String?
+  tenant    User?    @relation("Tenant", fields: [tenantId], references: [id], onDelete: Restrict)
+
+  // Who reported it: the tenant, or an owner.
   createdById String
-  creator     User    @relation("Creator", fields: [createdById], references: [id])
+  creator     User   @relation("Creator", fields: [createdById], references: [id])
 
   categoryId String
   category   ServiceCategory @relation(fields: [categoryId], references: [id])
@@ -384,6 +394,7 @@ model MaintenanceRequest {
 
   @@index([tenantId, status, updatedAt])
   @@index([unitId, status, updatedAt])
+  @@index([buildingId, status, updatedAt])
   @@index([status, updatedAt])
 }
 

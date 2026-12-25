@@ -4,7 +4,7 @@ import { formatMoney } from "@/domain/money";
 import { isOpen, type Step } from "@/domain/request-flow";
 import { isolate } from "@/i18n/names";
 import type { RequestRow } from "@/server/queries/requests";
-import { Plate } from "../ui/marks";
+import { PlacePlate } from "../ui/marks";
 import { Row } from "../ui/rows";
 
 type OpenStep = Exclude<Step, "closed" | "cancelled" | "rejected">;
@@ -24,18 +24,26 @@ export function useStepText() {
   };
 }
 
+/** Where a request is: the building, with the unit or its shared parts. */
+export function usePlaceText() {
+  const t = useTranslations("requests");
+  return ({ building, unit }: Pick<RequestRow, "building" | "unit">) =>
+    unit ? t("place", { building: isolate(building.name), unit: isolate(unit.label) }) : t("placeShared", { building: isolate(building.name) });
+}
+
 export function RequestRows({ rows }: { rows: RequestRow[] }) {
   const t = useTranslations();
   const locale = useLocale();
   const stepText = useStepText();
+  const placeText = usePlaceText();
   return rows.map((row) => (
     <Row
       key={row.id}
       href={`/requests/${row.id}`}
-      mark={<Plate>{row.unit.label}</Plate>}
+      mark={<PlacePlate unit={row.unit} />}
       title={row.title}
       urgent={row.urgency === "URGENT" && isOpen(row.status)}
-      place={t("requests.place", { building: isolate(row.unit.building.name), unit: isolate(row.unit.label) })}
+      place={placeText(row)}
       light={row.mine ? "lit" : isOpen(row.status) ? "busy" : "dark"}
       step={
         <>

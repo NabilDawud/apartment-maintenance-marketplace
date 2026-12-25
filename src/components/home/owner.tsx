@@ -15,9 +15,10 @@ import { Street } from "./street";
 
 export async function OwnerHome({ viewer }: { viewer: Viewer }) {
   const rows = await openRequests(viewer);
-  const [t, properties, locale, { buildings, elsewhere }, joins, rented] = await Promise.all([
+  const [t, properties, requests, locale, { buildings, elsewhere }, joins, rented] = await Promise.all([
     getTranslations("home"),
     getTranslations("properties"),
+    getTranslations("requests"),
     getLocale(),
     ownerBuildings(viewer, rows),
     joinRequests(viewer),
@@ -69,7 +70,11 @@ export async function OwnerHome({ viewer }: { viewer: Viewer }) {
           </ButtonLink>
         </HomeBand>
       ) : (
-        <HomeBand title={waiting ? t("waiting", { count: waiting }) : t("nothing")} text={waiting ? t("legend") : t("nothingText")} scene={scene} />
+        <HomeBand title={waiting ? t("waiting", { count: waiting }) : t("nothing")} text={waiting ? t("legend") : t("nothingText")} scene={scene}>
+          <ButtonLink href="/requests/new" look="onDusk">
+            {requests("report")}
+          </ButtonLink>
+        </HomeBand>
       )}
       {(waiting > 0 || rest.length > 0 || sent) && (
         <HomeContent>

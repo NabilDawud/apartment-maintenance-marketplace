@@ -1,11 +1,12 @@
 import type { Unit } from "@prisma/client";
+import type { Place } from "@/domain/places";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { hideComment, hideRating, suspendWorker, switchOff } from "@/server/services/people";
 import { askToJoin, decideOwnership, endTenancy } from "@/server/services/memberships";
 import { sendOfferMessage, submitOffer } from "@/server/services/offers";
 import { addUnits, createBuilding } from "@/server/services/properties";
-import { addComment, closeRequest, createRequest } from "@/server/services/requests";
+import { addComment, closeRequest, createRequest, reportAsOwner } from "@/server/services/requests";
 import { awardOffer, openTender } from "@/server/services/tenders";
 import { confirmWork, finishWork, rateWorker, startWork, takeBackJob } from "@/server/services/work";
 import { reviewProfile, submitProfile } from "@/server/services/workers";
@@ -136,10 +137,32 @@ export async function town() {
   const { id: nextHome } = await db.tenancy.findFirstOrThrow({ where: { tenantId: next.id } });
   const { id: twice } = await createRequest(next, { tenancyId: nextHome, categoryId: categories.PLUMBING, title: "Water on the bathroom floor", description: "It comes from the washing machine.", urgency: "NORMAL" });
 
+  // What the owner reported: on the stairs twice, in the lift, and in a unit where nobody lives.
+  async function notice(place: Place, title: string) {
+    const description = "The neighbours on the third floor told me about it. It was fine last week.";
+    return (await reportAsOwner(owner, { place, categoryId: categories.ELECTRICAL, title, description, urgency: "URGENT" })).id;
+  }
+  const shared = { buildingId: olive.id };
+  await notice(shared, "The light on the stairs between the first and the second floor is out");
+  const stairs = await notice(shared, "المصباح أمام باب السطح لا يعمل منذ أسبوع");
+  const lift = await notice(shared, "The lift stops between two floors");
+  const electrician = await person("WORKER", "Mahmoud Electrical Installations");
+  await submitProfile(electrician, { bio: "Lifts, lamps and everything between them.", yearsOfExperience: 9, categoryIds: [categories.ELECTRICAL], areaIds: areas.map((area) => area.id) });
+  await reviewProfile(admin, electrician.id, 1, "APPROVED", null);
+  const vacant = await notice({ unitId: (await unit(hope.id, "2")).id }, "No electricity in the kitchen after the storm");
+  for (const id of [lift, vacant]) {
+    await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [electrician.id], brief: "Please bring a ladder.", deadline: days(5) });
+    const { id: procurementId } = await db.procurement.findFirstOrThrow({ where: { requestId: id } });
+    await submitOffer(electrician, procurementId, offer());
+    await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId } })).id, 1);
+  }
+  await startWork(electrician, lift);
+  await finishWork(electrician, lift, "Cleaned the door contact on every floor.");
+
   return {
-    people: { admin, owner, landlord, tenant, former, next, worker },
+    people: { admin, owner, landlord, tenant, former, next, worker, electrician },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, stairs, lift, vacant, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
   };
 }
 

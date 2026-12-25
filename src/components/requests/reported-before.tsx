@@ -3,14 +3,14 @@
 import { Info } from "lucide-react";
 import { useId, useSyncExternalStore } from "react";
 
-type Note = { tenancyId: string; categoryId: string; text: string };
+type Note = { place: string; categoryId: string; text: string };
 
 const onChange = (update: () => void) => {
   document.addEventListener("change", update);
   return () => document.removeEventListener("change", update);
 };
 
-/** Appears in the form for a new report when an earlier tenant reported something in the chosen unit and trade. It never stops anybody. */
+/** Appears in the form for a new report when something is already open for the chosen place and trade. It never stops anybody. */
 export function ReportedBefore({ notes }: { notes: Note[] }) {
   const id = useId();
   const text = useSyncExternalStore(
@@ -19,7 +19,7 @@ export function ReportedBefore({ notes }: { notes: Note[] }) {
       const form = document.getElementById(id)?.closest("form");
       if (!form) return "";
       const data = new FormData(form);
-      return notes.find((note) => note.tenancyId === data.get("tenancyId") && note.categoryId === data.get("categoryId"))?.text ?? "";
+      return notes.find((note) => note.place === data.get("place") && note.categoryId === data.get("categoryId"))?.text ?? "";
     },
     () => "",
   );

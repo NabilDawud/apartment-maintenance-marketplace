@@ -1,6 +1,7 @@
 import type { Prisma, RequestStatus } from "@prisma/client";
 import { isDayPassed } from "@/domain/dates";
-import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, RUNNING, type FlowState } from "@/domain/request-flow";
+import { placeValue, type Place } from "@/domain/places";
+import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, RUNNING, tenantStateOf, type FlowState } from "@/domain/request-flow";
 import { activeJob, assertRole, availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import type { RequestEvent } from "@/server/events";
@@ -17,6 +18,7 @@ const rowSelect = {
   updatedAt: true,
   category: { select: { id: true, code: true, nameAr: true, nameEn: true, workerCategories: { where: { worker: availableWorker }, select: { workerId: true } } } },
   unit: { select: { id: true, label: true, type: true, floor: true, building: { select: { id: true, name: true } } } },
+  building: { select: { id: true, name: true } },
   tenant: { select: { name: true } },
   tenancy: { select: { endedAt: true } },
   procurements: {
@@ -61,7 +63,7 @@ function flowOf(row: Row, now: Date): FlowState {
     status: row.status,
     tender: openTender(row, now),
     completedAt: job ? (job.completedAt ?? row.updatedAt) : null,
-    tenancyEnded: row.tenancy.endedAt !== null,
+    tenant: tenantStateOf(row.tenancy),
     job: job ? { chosenAt: job.assignedAt, plannedFor: plannedDay(job.schedule), isGone: !job.worker.user.isActive } : null,
   };
 }
@@ -73,8 +75,9 @@ function toRow(viewer: Viewer, row: Row, now: Date) {
   const { who, step } = nextStep(viewer.role === "OWNER" ? flow : { ...flow, completedAt: now, job: flow.job?.isGone ? flow.job : null }, now);
   const { prices = [], lapsedOffers = 0, firstOfferAt = null, deadline = null } = openTender(row, now) ?? {};
   // Offers and days that pass do not change the request, all other steps do.
-  const began = step === "chooseOffer" ? firstOfferAt : step === "noOffers" ? deadline : step === "tenantGone" ? row.tenancy.endedAt : null;
+  const began = step === "chooseOffer" ? firstOfferAt : step === "noOffers" ? deadline : step === "tenantGone" ? (row.tenancy?.endedAt ?? null) : null;
   const { id, code, nameAr, nameEn } = row.category;
+  const { unit } = row;
   return {
     id: row.id,
     title: row.title,
@@ -85,8 +88,11 @@ function toRow(viewer: Viewer, row: Row, now: Date) {
     /** When this step began: since then the request has been waiting. */
     since: began && began > row.updatedAt ? began : row.updatedAt,
     category: { id, code, nameAr, nameEn },
-    unit: row.unit,
-    tenantName: row.tenant.name,
+    /** Null when it is about the shared parts of the building. */
+    unit: unit && { id: unit.id, label: unit.label, type: unit.type, floor: unit.floor },
+    // A request always has one of the two places.
+    building: (unit?.building ?? row.building)!,
+    tenantName: row.tenant?.name ?? null,
     workerName: row.workOrders[0]?.worker.user.name ?? null,
     step,
     /** The worker should have started by now. */
@@ -105,8 +111,8 @@ const byAttention = (a: RequestRow, b: RequestRow) =>
   Number(b.mine) - Number(a.mine) || Number(b.urgency === "URGENT") - Number(a.urgency === "URGENT") || b.updatedAt.getTime() - a.updatedAt.getTime();
 
 /** Requests that are not finished: first those waiting for this person, then urgent ones, then the latest. */
-export async function openRequests(viewer: Viewer, unitId?: string) {
-  return openRows(viewer, unitId ? { unitId } : {});
+export async function openRequests(viewer: Viewer, place?: Place) {
+  return openRows(viewer, place ?? {});
 }
 
 /** For administrators: the open requests that somebody else is part of. */
@@ -126,10 +132,10 @@ async function openRows(viewer: Viewer, only: Prisma.MaintenanceRequestWhereInpu
   return rows.map((row) => toRow(viewer, row, now)).sort(byAttention);
 }
 
-export async function finishedRequests(viewer: Viewer, page = 1, unitId?: string) {
+export async function finishedRequests(viewer: Viewer, page = 1, place?: Place) {
   const now = new Date();
   const rows = await db.maintenanceRequest.findMany({
-    where: { AND: [visibleRequests(viewer), { status: { in: FINISHED } }, unitId ? { unitId } : {}] },
+    where: { AND: [visibleRequests(viewer), { status: { in: FINISHED } }, place ?? {}] },
     select: rowSelect,
     orderBy: { updatedAt: "desc" },
     skip: (page - 1) * PAGE,
@@ -182,25 +188,38 @@ async function feedOf(viewer: Viewer, requestId: string, from?: Date): Promise<F
 }
 
 /**
- * Where an earlier tenant left a request open: the units this tenant rents now, and the trades.
+ * Where a problem is already open: the places this person can choose in the form, and the trades.
+ * For a tenant only what they can't see themselves: from an earlier tenant, or from the owner before they came.
  * Nothing else about those requests is for them.
  */
-export async function reportedBefore(viewer: Viewer) {
-  assertRole(viewer, "TENANT");
+export async function reportedBefore(viewer: Viewer): Promise<{ place: string; categoryId: string }[]> {
+  assertRole(viewer, "TENANT", "OWNER");
+  if (viewer.role === "OWNER") {
+    const open = await db.maintenanceRequest.findMany({
+      where: { AND: [visibleRequests(viewer), { status: { notIn: FINISHED } }] },
+      select: { unitId: true, buildingId: true, categoryId: true },
+      distinct: ["unitId", "buildingId", "categoryId"],
+    });
+    return open.map(({ unitId, buildingId, categoryId }) => ({ place: placeValue(unitId ? { unitId } : { buildingId: buildingId! }), categoryId }));
+  }
   const homes = await db.tenancy.findMany({ where: { tenantId: viewer.id, endedAt: null }, select: { id: true, unitId: true } });
   const left = await db.maintenanceRequest.findMany({
-    where: { unitId: { in: homes.map(({ unitId }) => unitId) }, tenantId: { not: viewer.id }, status: { notIn: FINISHED }, tenancy: { endedAt: { not: null } } },
+    where: {
+      unitId: { in: homes.map(({ unitId }) => unitId) },
+      status: { notIn: FINISHED },
+      OR: [{ tenantId: null }, { tenantId: { not: viewer.id }, tenancy: { endedAt: { not: null } } }],
+    },
     select: { unitId: true, categoryId: true },
     distinct: ["unitId", "categoryId"],
   });
-  return homes.flatMap((home) => left.filter(({ unitId }) => unitId === home.unitId).map(({ categoryId }) => ({ tenancyId: home.id, categoryId })));
+  return homes.flatMap((home) => left.filter(({ unitId }) => unitId === home.unitId).map(({ categoryId }) => ({ place: home.id, categoryId })));
 }
 
-/** Other open requests of the same unit and trade. Asked while the owner still decides whether this one is needed. */
-async function alsoOpen(viewer: Viewer, { id, status, unit, category }: Row) {
+/** Other open requests of the same place and trade. Asked while the owner still decides whether this one is needed. */
+async function alsoOpen(viewer: Viewer, { id, status, unit, building, category }: RequestRow) {
   if (viewer.role !== "OWNER" || status !== "SUBMITTED") return [];
   return db.maintenanceRequest.findMany({
-    where: { AND: [visibleRequests(viewer), { id: { not: id }, unitId: unit.id, categoryId: category.id, status: { notIn: FINISHED } }] },
+    where: { AND: [visibleRequests(viewer), { id: { not: id }, ...(unit ? { unitId: unit.id } : { buildingId: building.id }), categoryId: category.id, status: { notIn: FINISHED } }] },
     select: { id: true, title: true },
     orderBy: { createdAt: "asc" },
   });
@@ -313,6 +332,10 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           building: { select: { id: true, name: true, address: true, area: true } },
         },
       },
+      building: { select: { id: true, name: true, address: true, area: true, owner: { select: { name: true } } } },
+      createdById: true,
+      tenantId: true,
+      creator: { select: { name: true } },
       workOrders: {
         where: activeJob,
         select: {
@@ -341,13 +364,15 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   const [round, feed, others, rounds, pastJobs] = await Promise.all([
     isOwner ? openRound(viewer, requestId) : null,
     feedOf(viewer, requestId, isWorker ? order.assignedAt : undefined),
-    alsoOpen(viewer, found),
+    alsoOpen(viewer, row),
     db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
     isWorker ? [] : db.workOrder.findMany({ where: { requestId, endedAt: { not: null } }, orderBy: { assignedAt: "asc" }, select: jobTimes }),
   ]);
   const { status } = found;
   const endedAt = isOpen(status) ? null : (order?.closedAt ?? found.updatedAt);
-  const movedOutAt = found.tenancy.endedAt;
+  const movedOutAt = found.tenancy?.endedAt ?? null;
+  const tenant = tenantStateOf(found.tenancy);
+  const isFromTenant = found.createdById === found.tenantId;
   // It is a step of this repair when it happened before the end, and for a worker not before their job.
   const leftMeanwhile = movedOutAt && !(endedAt && movedOutAt >= endedAt) && !(isWorker && movedOutAt < order.assignedAt);
   const steps: Step[] = [
@@ -358,15 +383,18 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   ];
   const earlier = earlierSteps(isWorker ? steps.filter(({ action }) => jobEvents.includes(action)) : steps, feed);
   const plannedFor = plannedDay(order?.schedule);
-  const reported: FeedItem = { kind: "event", id: found.id, at: found.createdAt, author: found.tenant.name, action: "REPORTED", reason: null };
+  const reported: FeedItem = { kind: "event", id: found.id, at: found.createdAt, author: found.creator.name, action: "REPORTED", reason: null };
 
   return {
     ...row,
     description: found.description,
-    ownerName: found.unit.owner.name,
+    ownerName: (found.unit?.owner ?? found.building!.owner).name,
+    tenant,
+    /** Otherwise an owner reported it. */
+    isFromTenant,
     /** Since when nobody waits for the tenant any more. It no longer matters when the request is finished. */
     movedOutAt: isOpen(status) ? movedOutAt : null,
-    building: found.unit.building,
+    building: (found.unit?.building ?? found.building)!,
     alsoOpen: others,
     round,
     feed: [reported, ...[...feed, ...earlier].sort((a, b) => a.at.getTime() - b.at.getTime())],
@@ -399,21 +427,23 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       : null,
     can: {
       findWorker: isOwner && (status === "SUBMITTED" || (status === "PROCUREMENT" && !round)),
-      reject: isOwner && status === "SUBMITTED",
+      reject: isOwner && isFromTenant && status === "SUBMITTED",
       cancel: isOwner
         ? (["SUBMITTED", "PROCUREMENT", "ASSIGNED", "IN_PROGRESS"] as string[]).includes(status)
-        : isTenant && (["SUBMITTED", "PROCUREMENT"] as string[]).includes(status),
+        : isTenant && isFromTenant && (["SUBMITTED", "PROCUREMENT"] as string[]).includes(status),
       takeBack: isOwner && RUNNING.includes(status),
       giveBack: isWorker && RUNNING.includes(status),
       start: isWorker && status === "ASSIGNED",
       finish: isWorker && status === "IN_PROGRESS",
       confirm: isTenant && status === "AWAITING_TENANT_CONFIRMATION",
+      sendBack: (isTenant || (isOwner && tenant !== "here")) && status === "AWAITING_TENANT_CONFIRMATION",
       close: isOwner && (status === "TENANT_CONFIRMED" || canCloseWithoutAnswer(flowOf(found, now), now)),
       rate: Boolean(
         order && ((isTenant && !order.tenantFeedback && (["TENANT_CONFIRMED", "CLOSED"] as string[]).includes(status)) || (isOwner && !order.ownerFeedback && status === "CLOSED")),
       ),
       comment: viewer.role !== "SUPER_ADMIN",
-      choosePrivacy: (isOwner || isTenant) && Boolean(order),
+      /** Without a tenant there is nobody to have a private word with. */
+      choosePrivacy: (isOwner || isTenant) && tenant !== "none" && Boolean(order),
       /** Hide comments, and show them again. */
       moderate: viewer.role === "SUPER_ADMIN",
     },

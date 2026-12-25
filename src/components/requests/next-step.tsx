@@ -22,7 +22,8 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
   const stepText = useStepText();
   const open = isOpen(request.status);
   const ended = request.feed.findLast((item) => item.kind === "event" && (item.action === "REQUEST_CANCELLED" || item.action === "REQUEST_REJECTED"));
-  const key = `explain.${viewer.role}.${request.step}` as "explain.OWNER.confirmWork";
+  const alone = `explainNoTenant.${viewer.role}.${request.step}`;
+  const key = (request.tenant === "none" && t.has(alone as never) ? alone : `explain.${viewer.role}.${request.step}`) as "explain.OWNER.confirmWork";
   // This step is explained by what the tenant does next.
   const isExplained = open && t.has(key) && !(request.movedOutAt && request.step === "finishWork");
   const finishedOn = request.times.confirming ? formatDate(request.times.confirming, locale) : "";
@@ -48,7 +49,7 @@ export function NextStep({ request, viewer, children }: { request: RequestDetail
         <div className="mt-6 rounded-control bg-white p-5 sm:p-6">
           <p className="font-medium">{t("request.alsoOpen", { count: request.alsoOpen.length })}</p>
           <RequestLinks requests={request.alsoOpen} />
-          <p className="mt-3">{t("request.alsoOpenText")}</p>
+          <p className="mt-3">{t(request.isFromTenant ? "request.alsoOpenText" : "request.alsoOpenOwn")}</p>
         </div>
       )}
       {children && <div className="mt-6 rounded-control bg-white p-5 sm:p-6">{children}</div>}
@@ -64,12 +65,15 @@ function MovedOut({ request, viewer, movedOutAt }: { request: RequestDetails; vi
   const willCheck = viewer.role === "OWNER" && step !== "tenantGone" && step !== "closeRequest";
   return (
     <p className="mt-1.5 max-w-prose font-medium">
-      {viewer.role === "TENANT" ? t("movedOutTENANT", { date }) : t("movedOut", { tenant: isolate(request.tenantName), date })}
+      {viewer.role === "TENANT" ? t("movedOutTENANT", { date }) : t("movedOut", { tenant: isolate(request.tenantName ?? ""), date })}
       {willCheck && ` ${t("movedOutOWNER")}`}
       {(can.start || can.finish) && ` ${t("movedOutWORKER")}`}
     </p>
   );
 }
+
+/** Who checks the repair depends on whether a tenant lives there. */
+const finishText = { here: "finishText", gone: "finishTextOwner", none: "finishTextNoTenant" } as const;
 
 function Actions({ request }: { request: RequestDetails }) {
   const t = useTranslations("request");
@@ -84,7 +88,7 @@ function Actions({ request }: { request: RequestDetails }) {
   }
   if (can.finish) {
     return (
-      <ActionDialog className="mt-5" label={t("finish")} look="primary" title={t(request.movedOutAt ? "finishTitleOwner" : "finishTitle")} text={t(request.movedOutAt ? "finishTextOwner" : "finishText")} action={finishWork} fields={{ requestId }} submit={t("finish")}>
+      <ActionDialog className="mt-5" label={t("finish")} look="primary" title={t(request.tenant === "here" ? "finishTitle" : "finishTitleOwner")} text={t(finishText[request.tenant])} action={finishWork} fields={{ requestId }} submit={t("finish")}>
         <TextArea name="notes" label={t("finishNotes")} hint={t("finishNotesHint")} optional rows={3} maxLength={limits.notes} />
       </ActionDialog>
     );
@@ -95,18 +99,29 @@ function Actions({ request }: { request: RequestDetails }) {
         <ActionForm action={confirmWork} fields={{ requestId }}>
           <SubmitButton>{t("confirm")}</SubmitButton>
         </ActionForm>
-        <ActionDialog label={t("sendBack")} title={t("sendBackTitle")} text={t("sendBackText")} action={sendBackWork} fields={{ requestId }} submit={t("sendBackAction")}>
-          <TextArea name="reason" label={t("sendBackReason")} rows={3} maxLength={limits.reason} />
-        </ActionDialog>
+        <SendBack requestId={requestId} label={t("sendBack")} text={t("sendBackText")} />
       </div>
     );
   }
   if (can.close) {
     return (
-      <ActionForm action={closeRequest} fields={{ requestId }} className="mt-5">
-        <SubmitButton>{t("close")}</SubmitButton>
-      </ActionForm>
+      <div className="mt-5 flex flex-wrap items-start gap-3">
+        <ActionForm action={closeRequest} fields={{ requestId }}>
+          <SubmitButton>{t("close")}</SubmitButton>
+        </ActionForm>
+        {can.sendBack && <SendBack requestId={requestId} label={t("sendBackAction")} text={t("sendBackTextOWNER")} />}
+      </div>
     );
   }
   return null;
+}
+
+/** For whoever checks the repair: something is still wrong. */
+function SendBack({ requestId, label, text }: { requestId: string; label: string; text: string }) {
+  const t = useTranslations("request");
+  return (
+    <ActionDialog label={label} title={t("sendBackTitle")} text={text} action={sendBackWork} fields={{ requestId }} submit={t("sendBackAction")}>
+      <TextArea name="reason" label={t("sendBackReason")} rows={3} maxLength={limits.reason} />
+    </ActionDialog>
+  );
 }

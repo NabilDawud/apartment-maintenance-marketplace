@@ -1,7 +1,7 @@
 import type { ProcurementMode } from "@prisma/client";
 import { assertUpcoming, isDayPassed } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { assertRole, availableWorker, managedUnits, type Tx, type Viewer } from "@/server/access";
+import { assertRole, availableWorker, visibleRequests, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 import { closeOpenTender, moveRequest, requestFor } from "./requests";
@@ -41,7 +41,7 @@ export async function openTender(
           state: "OPEN",
           sanitizedBrief: input.brief,
           categorySnapshot: category.code,
-          areaSnapshot: request.unit.building.area,
+          areaSnapshot: request.building.area,
           deadline,
           openedAt: new Date(),
           invitations: { create: workerIds.map((workerId) => ({ workerId })) },
@@ -59,7 +59,7 @@ export async function openTender(
 async function managedTender(tx: Tx, viewer: Viewer, tenderId: string) {
   assertRole(viewer, "OWNER");
   const tender = await tx.procurement.findFirst({
-    where: { id: tenderId, request: { unit: managedUnits(viewer.id) } },
+    where: { id: tenderId, request: visibleRequests(viewer) },
     include: { request: { select: { id: true, title: true, categoryId: true } }, invitations: { select: { workerId: true } } },
   });
   if (!tender) throw new DomainError("NOT_FOUND");
@@ -109,7 +109,7 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
   await db.$transaction(async (tx) => {
     const now = new Date();
     const offer = await tx.offer.findFirst({
-      where: { id: offerId, procurement: { request: { unit: managedUnits(viewer.id) } } },
+      where: { id: offerId, procurement: { request: visibleRequests(viewer) } },
       include: { procurement: { select: { requestId: true } } },
     });
     if (!offer) throw new DomainError("NOT_FOUND");
@@ -133,7 +133,7 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
 
     const request = await requestFor(tx, viewer, offer.procurement.requestId);
     await moveRequest(tx, request.id, ["PROCUREMENT"], "ASSIGNED");
-    const { building } = request.unit;
+    const { building, unit } = request;
     const order = await tx.workOrder.create({
       data: {
         requestId: request.id,
@@ -148,13 +148,13 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
         offerVersion: offer.version,
         // Before the first event and comment of this job: the worker reads what comes after it.
         assignedAt: now,
-        locationSnapshot: [building.name, request.unit.label, building.address, building.area].join("، "),
+        locationSnapshot: [building.name, unit?.label, building.address, building.area].filter(Boolean).join("، "),
       },
     });
     const params = { requestId: request.id, requestTitle: request.title };
     await recordEvent(tx, viewer.id, request.id, "WORKER_CHOSEN");
     await notify(tx, offer.workerId, "workOrderAwarded", order.id, params);
-    await notify(tx, request.tenantId, "workerAssigned", order.id, params);
+    await notify(tx, request.tenants, "workerAssigned", order.id, params);
     await notify(tx, others.map((other) => other.workerId), "offerNotSelected", order.id, {
       tenderId: offer.procurementId,
       requestTitle: request.title,

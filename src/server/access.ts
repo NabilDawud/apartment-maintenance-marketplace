@@ -15,9 +15,18 @@ export function managedUnits(ownerId: string): Prisma.UnitWhereInput {
   return { OR: [{ ownerId }, { building: { ownerId, canManageUnitRequests: true } }] };
 }
 
-/** The people who manage a unit's requests. The counterpart of managedUnits. */
-export function managersOf(unit: { ownerId: string; building: { ownerId: string; canManageUnitRequests: boolean } }) {
-  return [...new Set([unit.ownerId, ...(unit.building.canManageUnitRequests ? [unit.building.ownerId] : [])])];
+/** What managersOf has to know about a request. */
+export const withManagers = {
+  unit: { select: { ownerId: true, building: { select: { ownerId: true, canManageUnitRequests: true } } } },
+  building: { select: { ownerId: true } },
+} satisfies Prisma.MaintenanceRequestSelect;
+
+type Managed = { unit: { ownerId: string; building: { ownerId: string; canManageUnitRequests: boolean } } | null; building: { ownerId: string } | null };
+
+/** The people who manage a request. The counterpart of what visibleRequests says about owners. */
+export function managersOf({ unit, building }: Managed) {
+  if (unit) return [...new Set([unit.ownerId, ...(unit.building.canManageUnitRequests ? [unit.building.ownerId] : [])])];
+  return building ? [building.ownerId] : [];
 }
 
 /** The job of the worker who has it now. Jobs that were taken or given back stay saved, with the reason. */
@@ -29,7 +38,7 @@ export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereI
     case "TENANT":
       return { tenantId: viewer.id };
     case "OWNER":
-      return { unit: managedUnits(viewer.id) };
+      return { OR: [{ unit: managedUnits(viewer.id) }, { building: { ownerId: viewer.id } }] };
     case "WORKER":
       return { workOrders: { some: { ...activeJob, workerId: viewer.id } } };
     case "SUPER_ADMIN":

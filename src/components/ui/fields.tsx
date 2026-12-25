@@ -137,7 +137,14 @@ export function TextArea({ name, label, hint, optional, className = "", maxLengt
   );
 }
 
-type SelectProps = Common & { options: { value: string; label: string }[]; defaultValue?: string; placeholder?: boolean };
+type Option = { value: string; label: string };
+type SelectProps = Common & { options: (Option | { group: string; options: Option[] })[]; defaultValue?: string; placeholder?: boolean };
+
+const optionTag = ({ value, label }: Option) => (
+  <option key={value} value={value}>
+    {label}
+  </option>
+);
 
 export function SelectField({ name, label, hint, optional, className = "", options, defaultValue, placeholder }: SelectProps) {
   const t = useTranslations("ui");
@@ -149,11 +156,15 @@ export function SelectField({ name, label, hint, optional, className = "", optio
       <Hint id={id}>{hint}</Hint>
       <select id={id} name={name} defaultValue={defaultValue ?? (placeholder ? "" : undefined)} className="control" aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, hint, error)}>
         {placeholder && <option value="">{t("choose")}</option>}
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
+        {options.map((option, index) =>
+          "group" in option ? (
+            <optgroup key={index} label={option.group}>
+              {option.options.map(optionTag)}
+            </optgroup>
+          ) : (
+            optionTag(option)
+          ),
+        )}
       </select>
       <FieldError id={id} error={error} />
     </div>

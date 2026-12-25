@@ -15,7 +15,7 @@ import { Messages } from "../ui/messages";
 type OfferField = "totalAgorot" | "scopeInclusions" | "assumptions" | "duration" | "proposedDate" | "validUntil";
 
 /** Offers under each other with their prices and dates in columns, cheapest first. */
-export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved workers who were not asked yet. */ moreWorkers: Choice[] }) {
+export function Offers({ round, moreWorkers, hasTenant }: { round: OpenRound; /** Approved workers who were not asked yet. */ moreWorkers: Choice[]; hasTenant: boolean }) {
   const t = useTranslations("tender");
   const locale = useLocale();
   return (
@@ -40,7 +40,7 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
         <div className="@container mt-5">
           <ul className="grid gap-4 @min-[43rem]:grid-cols-[minmax(0,1fr)_auto_auto_auto] @min-[43rem]:gap-x-0">
             {round.offers.map((offer) => (
-              <Offer key={offer.id} offer={offer} isLate={round.isLate} />
+              <Offer key={offer.id} offer={offer} isLate={round.isLate} hasTenant={hasTenant} />
             ))}
           </ul>
         </div>
@@ -49,7 +49,7 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
   );
 }
 
-function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
+function Offer({ offer, isLate, hasTenant }: { offer: OfferDetails; isLate: boolean; hasTenant: boolean }) {
   const t = useTranslations("tender");
   const ui = useTranslations("ui");
   const locale = useLocale();
@@ -97,7 +97,7 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
                 label={t("choose")}
                 look="primary"
                 title={t("chooseTitle", names)}
-                text={t("chooseText", names)}
+                text={t(hasTenant ? "chooseText" : "chooseTextNoTenant", names)}
                 action={awardOffer}
                 fields={{ offerId: offer.id, version: offer.version }}
                 submit={t("chooseAction", names)}

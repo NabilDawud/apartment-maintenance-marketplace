@@ -1,5 +1,6 @@
 import type { Prisma, UnitType } from "@prisma/client";
 import { compareLabels } from "@/domain/facade";
+import type { Place } from "@/domain/places";
 import { FINISHED } from "@/domain/request-flow";
 import { managedUnits, assertRole, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
@@ -11,17 +12,26 @@ export type Light = "lit" | "busy" | "dark";
 type UnitFields = { id: string; label: string; type: UnitType; floor: string | null };
 type State = { light: Light; href: string };
 
-export type FacadeUnit = UnitFields & State & { requests: State & { count: number } };
-export type FacadeBuilding = { id: string; name: string; units: FacadeUnit[] };
+type OpenHere = State & { count: number };
+
+export type FacadeUnit = UnitFields & State & { requests: OpenHere };
+/** `shared` is for the door: the stairs, the roof, the lift. Null for people who don't take care of them. */
+export type FacadeBuilding = { id: string; name: string; units: FacadeUnit[]; shared: OpenHere | null };
+
+/** What is open in one place, and where to read about it. */
+function openAt(place: Place, rows: RequestRow[], details: string): OpenHere {
+  const open = rows.filter((row) => ("unitId" in place ? row.unit?.id === place.unitId : !row.unit && row.building.id === place.buildingId));
+  const all = "unitId" in place ? `/requests?unit=${place.unitId}` : `/requests?building=${place.buildingId}`;
+  return {
+    count: open.length,
+    light: open.some((row) => row.mine) ? "lit" : open.length ? "busy" : "dark",
+    href: !open.length ? details : open.length === 1 ? `/requests/${open[0].id}` : all,
+  };
+}
 
 /** A window shows the most urgent thing about its unit: first what waits for this person, then what waits for others. */
 function windowOf({ id, label, type, floor }: UnitFields, rows: RequestRow[], details: string, joining?: State): FacadeUnit {
-  const open = rows.filter((row) => row.unit.id === id);
-  const requests = {
-    count: open.length,
-    light: open.some((row) => row.mine) ? ("lit" as const) : open.length ? ("busy" as const) : ("dark" as const),
-    href: open.length === 1 ? `/requests/${open[0].id}` : `/requests?unit=${id}`,
-  };
+  const requests = openAt({ unitId: id }, rows, details);
   const states = [requests, ...(joining ? [joining] : [])];
   const { light, href } = states.find((state) => state.light === "lit") ?? states.find((state) => state.light === "busy") ?? { light: "dark" as const, href: details };
   return { id, label, type, floor, light, href, requests };
@@ -31,7 +41,7 @@ function byBuilding(units: (FacadeUnit & { building: { id: string; name: string 
   const ids = [...new Set(units.map((unit) => unit.building.id))];
   return ids.map((id) => {
     const inside = units.filter((unit) => unit.building.id === id);
-    return { id, name: inside[0].building.name, units: inside };
+    return { id, name: inside[0].building.name, units: inside, shared: null };
   });
 }
 
@@ -84,7 +94,7 @@ export async function ownerBuildings(viewer: Viewer, rows?: RequestRow[]) {
   ]);
   const elsewhere = others.map((unit) => ({ ...unit, ...ownerWindow(unit, open, "/properties") }));
   return {
-    buildings: buildings.map((building) => ({ ...building, units: building.units.map((unit) => ownerWindow(unit, open, `/properties/${building.id}#unit-${unit.id}`)) })),
+    buildings: buildings.map((building) => ({ ...building, shared: openAt({ buildingId: building.id }, open, `/properties/${building.id}#shared`), units: building.units.map((unit) => ownerWindow(unit, open, `/properties/${building.id}#unit-${unit.id}`)) })),
     others: elsewhere,
     elsewhere: byBuilding(elsewhere),
   };
@@ -126,6 +136,7 @@ export async function buildingDetails(viewer: Viewer, buildingId: string) {
   if (!building) return null;
   return {
     ...building,
+    shared: openAt({ buildingId }, open, "#shared"),
     units: building.units.sort(byLabel).map(({ ownerId, owner, tenancies, ...unit }) => ({
       ...unit,
       ...ownerWindow(unit, open, `#unit-${unit.id}`),
@@ -191,7 +202,8 @@ export async function tenantUnits(viewer: Viewer) {
 
 /** The tenant's windows by building: units they rent, units they left while a request is open there, and units they ask to join. */
 export function tenantBuildings({ tenancies, pending }: Awaited<ReturnType<typeof tenantUnits>>, rows: RequestRow[]) {
-  const units = new Map([...tenancies, ...rows, ...pending].map(({ unit }) => [unit.id, unit]));
+  const left = rows.flatMap(({ unit, building }) => (unit ? [{ unit: { ...unit, building } }] : []));
+  const units = new Map([...tenancies, ...left, ...pending].map(({ unit }) => [unit.id, unit]));
   const asked = new Set(pending.map(({ unit }) => unit.id));
   return byBuilding(
     [...units.values()].map((unit) => ({ ...windowOf(unit, rows, "/properties", asked.has(unit.id) ? { light: "busy", href: "/properties" } : undefined), building: unit.building })),
@@ -203,9 +215,36 @@ export async function hasSeveralUnits(viewer: Viewer) {
   return viewer.role === "TENANT" && (await db.tenancy.count({ where: { tenantId: viewer.id, endedAt: null } })) > 1;
 }
 
-/** The label of a unit whose requests this person can filter by. */
-export async function unitToFilter(viewer: Viewer, unitId: string) {
+/** The place whose requests this person wants to see alone: a unit, or the shared parts of their building. */
+export async function placeToFilter(viewer: Viewer, query: { unit?: unknown; building?: unknown }) {
   if (viewer.role !== "OWNER" && viewer.role !== "TENANT") return null;
-  const theirs = viewer.role === "OWNER" ? managedUnits(viewer.id) : { requests: { some: { tenantId: viewer.id } } };
-  return db.unit.findFirst({ where: { AND: [{ id: unitId }, theirs] }, select: { id: true, label: true, building: { select: { name: true } } } });
+  if (typeof query.unit === "string") {
+    const theirs = viewer.role === "OWNER" ? managedUnits(viewer.id) : { requests: { some: { tenantId: viewer.id } } };
+    const found = await db.unit.findFirst({ where: { AND: [{ id: query.unit }, theirs] }, select: { id: true, label: true, building: { select: { name: true } } } });
+    return found && { place: { unitId: found.id } as Place, unit: { label: found.label }, building: found.building };
+  }
+  if (typeof query.building === "string" && viewer.role === "OWNER") {
+    const found = await db.building.findFirst({ where: { id: query.building, ownerId: viewer.id }, select: { id: true, name: true } });
+    return found && { place: { buildingId: found.id } as Place, unit: null, building: { name: found.name } };
+  }
+  return null;
+}
+
+/** Where an owner can report a problem: units whose requests they handle, and the shared parts of their own buildings. */
+export async function placesToReport(viewer: Viewer) {
+  assertRole(viewer, "OWNER");
+  const [own, units] = await Promise.all([
+    db.building.findMany({ where: { ownerId: viewer.id, archivedAt: null }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
+    db.unit.findMany({
+      where: { AND: [managedUnits(viewer.id), { archivedAt: null, building: { archivedAt: null } }] },
+      orderBy: { building: { name: "asc" } },
+      select: { id: true, label: true, building: { select: { id: true, name: true } } },
+    }),
+  ]);
+  const buildings = new Map([...own, ...units.map(({ building }) => building)].map((building) => [building.id, building]));
+  return [...buildings.values()].map((building) => ({
+    building,
+    shared: own.some(({ id }) => id === building.id),
+    units: units.filter((unit) => unit.building.id === building.id).map(({ id, label }) => ({ id, label })).sort(byLabel),
+  }));
 }
