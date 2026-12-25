@@ -1,8 +1,60 @@
-# صيانة | Apartment Maintenance Marketplace
+# Siyana | صيانة
 
-A tenant or an owner reports a problem, the owner compares offers from approved workers and chooses one, and the tenant confirms the repair. Where no tenant lives, the owner checks it. In Arabic and English.
+**Every repair in your building has a light. It goes out when the work is done.**
 
-Built with Next.js 16, Better Auth, Prisma 6 and PostgreSQL.
+Siyana brings tenants, owners and repair workers together. A tenant reports a problem, approved workers send offers, the owner chooses one, and everyone follows the repair until the tenant confirms it. In Arabic and English, on the phone and on the computer.
+
+**[Open the live site](https://apartment-maintenance-marketplace.vercel.app/en)** and press a lit window: the first page has a small building to try, without an account.
+
+[![The first page of Siyana: a building at dusk in which three windows are lit](docs/pictures/landing.webp)](https://apartment-maintenance-marketplace.vercel.app/en)
+
+<p dir="rtl">لكل عطل في بنايتك ضوء، ينطفئ حين يُصلَح. يبلّغ المستأجر عن العطل، ويرسل الفنيون المعتمدون عروضهم، ويختار المالك. ويتابع الجميع الإصلاح حتى يؤكده المستأجر. <a href="https://apartment-maintenance-marketplace.vercel.app/ar">افتح الموقع بالعربية</a></p>
+
+**On this page:** [How a repair goes](#how-a-repair-goes) · [What each person can do](#what-each-person-can-do) · [Run it on your computer](#run-it-on-your-computer) · [Commands](#commands) · [Where things are](#where-things-are) · [Put it online](#put-it-online)
+
+## How a repair goes
+
+A lit window means “it is your turn”. A pale one means that somebody else is on it, and a dark one that nothing is open. The owner sees this for the whole building at once:
+
+![The owner’s home page: windows 2, 5 and 7 of Olive Tower are lit, with a list of what is waiting](docs/pictures/owner.webp)
+
+| | Who | What happens |
+| --- | --- | --- |
+| 1 | Tenant or owner | Reports the problem |
+| 2 | Owner | Asks approved workers for offers |
+| 3 | Workers | Send a price and a day. They know the problem and the area, not the address or the names |
+| 4 | Owner | Compares the offers and chooses one. Only now the worker gets the address |
+| 5 | Worker | Does the repair and reports that it is finished |
+| 6 | Tenant | Confirms it, or sends it back. Where no tenant lives, the owner checks it |
+| 7 | Owner | Closes the request, and the light goes out |
+
+The owner compares price, day and ratings on one page:
+
+![Offers for a dripping sink, with price, day, duration and the ratings of the worker](docs/pictures/offers.webp)
+
+Tenants and workers mostly use the phone:
+
+| A tenant reports a problem | A worker sees what to do | The tenant checks the repair |
+| :---: | :---: | :---: |
+| <img src="docs/pictures/phone-report.webp" width="280" alt="Form with trade, name and description of the problem"> | <img src="docs/pictures/phone-job.webp" width="280" alt="The worker’s home page with two lit windows"> | <img src="docs/pictures/phone-check.webp" width="280" alt="The question “Is it fixed?” with the answers yes and no"> |
+
+Arabic is a full version of its own, from right to left:
+
+![The owner’s home page in Arabic](docs/pictures/arabic.webp)
+
+The names, buildings and repairs in the pictures are examples.
+
+## What each person can do
+
+| Person | Can |
+| --- | --- |
+| **Tenant** | Join a unit with its code, report problems, comment, confirm repairs, rate the worker |
+| **Owner of a building** | Add buildings and units, let people join, report problems also for the stairs, the roof or the lift, choose or replace workers, rate them |
+| **Owner of one unit** | Join with the code of the unit, and do the same for that unit |
+| **Worker** | Describe trades and areas, send offers, ask the owner questions, do the job or give it back |
+| **Administrator** | Check the profiles of workers, suspend them, switch accounts off, hide ratings and comments |
+
+Tenants don’t see prices, and workers don’t see private comments between tenant and owner. [docs/rules.md](docs/rules.md) has all the rules.
 
 ## Run it on your computer
 
@@ -65,6 +117,8 @@ If the address already has an account, the script changes nothing and tells you 
 
 ## Where things are
 
+Built with [Next.js](https://nextjs.org) 16, React 19, [Better Auth](https://www.better-auth.com), [Prisma](https://www.prisma.io) 6, PostgreSQL and Tailwind CSS 4.
+
 | Folder | What is in it |
 | --- | --- |
 | `src/domain` | Rules without a database: next steps, prices, dates, codes |
@@ -73,58 +127,16 @@ If the address already has an account, the script changes nothing and tells you 
 | `src/components` | The building blocks of the pages |
 | `src/messages` | Every text, in `ar.json` and `en.json`. A test fails when one is missing |
 | `prisma` | The database: schema, migrations, first data |
+| `tests` | Tests of the rules, of the database for every role, and of the pages in a real browser |
 
-[docs/rules.md](docs/rules.md) explains who can see and do what. [docs/design.md](docs/design.md) explains the look.
+| Document | What it explains |
+| --- | --- |
+| [docs/rules.md](docs/rules.md) | Who can see and do what |
+| [docs/design.md](docs/design.md) | The look: light, colours, type, building blocks |
+| [docs/online.md](docs/online.md) | Vercel, Neon and mail, and how new versions change the database |
 
-## Put it online with Vercel and Neon
+## Put it online
 
-1. Create a PostgreSQL project in Neon and a project in Vercel connected to this repository.
-2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `DATABASE_URL_UNPOOLED` (the direct one, without `-pooler`, for production only), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data. A preview without these settings shows only the public pages.
-3. Deploy. This also creates the tables.
-4. Once, from your own computer, with `DATABASE_URL` set to Neon's direct address, run `npm run db:seed`.
+The live site runs on [Vercel](https://vercel.com) with a [Neon](https://neon.tech) database, and sends mail through [Resend](https://resend.com). [docs/online.md](docs/online.md) shows every step.
 
-Vercel's integration for Neon sets both addresses by itself.
-
-### Mail, for “Forgot your password?”
-
-The app sends mail through [Resend](https://resend.com). Without it everything else works, and the login page does not offer a new password.
-
-1. In Resend, add a domain. Use a name of its own under yours, such as `mail.example.com`, so that the mail you already have there is not affected.
-2. Add the records that Resend shows at the company where you manage your domain, and wait until Resend says “Verified”. Leave click tracking off: it would replace the links in the mails.
-3. In Resend, create an API key with “Sending access” for this domain only.
-4. In Vercel, set `RESEND_API_KEY`, and `MAIL_FROM` to an address of that domain, such as `Siyana <no-reply@mail.example.com>`. Set both for production only, and deploy again.
-
-When a mail cannot be sent, the visitor does not notice. The reason is in Vercel's log, under “A mail was not sent”.
-
-### New versions change the database by themselves
-
-Vercel runs `vercel-build` instead of `build`. After a production build it applies new migrations with [prisma/deploy.mjs](prisma/deploy.mjs), and only then the new version goes online. Previews never change a database. When the build or a migration fails, the version before stays online.
-
-So before you merge a migration:
-
-- **The version that is online has to work with it.** It keeps running while the database changes, and it is the one you go back to. Add first, and remove in a later version.
-- **Test it with the data it will meet**, see `tests/integration/migrations.test.ts`.
-- **Does it change or delete data? Make a snapshot first:** in Neon, “Backup & restore”, “Create snapshot”. Nothing here makes a backup. Without a snapshot, Neon's free plan can only go back 6 hours.
-
-### When a migration fails
-
-PostgreSQL undoes the whole migration, so the data is as it was. Prisma remembers the failure and refuses every later deployment. Correct the file, tell Prisma about it from your own computer with `DATABASE_URL` set to the direct address, and deploy again:
-
-```sh
-npx prisma migrate resolve --rolled-back <name of the migration>
-```
-
-### Move a database that is older than the migrations
-
-The first versions created their tables with `prisma db push`, so Prisma does not know that the first migration is already in place. Do this once, before the new version goes online:
-
-1. Make a backup: a branch in Neon, or `pg_dump`.
-2. Mark the first migration as applied:
-
-   ```sh
-   npx prisma migrate resolve --applied 20261224000000_baseline
-   ```
-
-3. Deploy the new version. It applies the rest.
-
-The other migrations also repair rows that earlier bugs left behind: tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.
+**Merging into `main` puts the new version online, and its new migrations change the live database.** Read [what to do before that](docs/online.md#new-versions-change-the-database-by-themselves) first.
