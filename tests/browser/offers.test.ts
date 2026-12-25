@@ -4,7 +4,7 @@ import en from "@/messages/en.json";
 import { db } from "@/server/db";
 import { awardOffer } from "@/server/services/tenders";
 import { days, repair } from "../integration/world";
-import { visit } from "./visit";
+import { sentence, visit } from "./visit";
 
 test("an expired offer: the owner reads why it can't be chosen, and the worker updates it", async () => {
   const { owner, plumber, request, offerId } = await repair("offered");
@@ -43,8 +43,12 @@ test("a visit day that has passed is marked for the owner, the worker, and on th
   await working.getByText(en.errors.DATE_TOO_FAR).waitFor();
 
   await awardOffer(owner, offerId, 1);
-  await db.workOrder.update({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
+  await db.workOrder.updateMany({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
   await owning.reload();
   await owning.getByText(yesterday).waitFor();
-  await owning.getByText(en.request.dayPassed).waitFor();
+  await owning.getByRole("heading", { name: sentence("Plumber has not started yet") }).waitFor();
+  // The next step says what to do about it. The same advice twice would only be longer.
+  expect(await owning.getByText(en.request.dayPassed).count()).toBe(0);
+  await working.goto(working.url().replace(/tenders.*/, `requests/${request.id}`));
+  await working.getByText(en.request.dayPassed).waitFor();
 });

@@ -20,6 +20,9 @@ export function managersOf(unit: { ownerId: string; building: { ownerId: string;
   return [...new Set([unit.ownerId, ...(unit.building.canManageUnitRequests ? [unit.building.ownerId] : [])])];
 }
 
+/** The job of the worker who has it now. Jobs that were taken or given back stay saved, with the reason. */
+export const activeJob = { endedAt: null } satisfies Prisma.WorkOrderWhereInput;
+
 /** Requests this person may open. Pages and actions both go through here. */
 export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereInput {
   switch (viewer.role) {
@@ -28,7 +31,7 @@ export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereI
     case "OWNER":
       return { unit: managedUnits(viewer.id) };
     case "WORKER":
-      return { workOrders: { some: { workerId: viewer.id } } };
+      return { workOrders: { some: { ...activeJob, workerId: viewer.id } } };
     case "SUPER_ADMIN":
       return {};
   }
@@ -36,9 +39,17 @@ export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereI
 
 const openToTradeOf = (workerId: string): Prisma.ProcurementWhereInput => ({ mode: "PUBLIC", request: { category: { workerCategories: { some: { workerId } } } } });
 
-/** Open tenders an approved worker may answer: invited, or open to everyone in one of their trades. */
+/**
+ * Open tenders an approved worker may answer: invited, or open to everyone in one of their trades.
+ * Not the ones where they had the job already: the owner can invite them again in a new round.
+ */
 export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {
-  return { state: "OPEN", request: { status: "PROCUREMENT" }, OR: [{ invitations: { some: { workerId } } }, openToTradeOf(workerId)] };
+  return {
+    state: "OPEN",
+    request: { status: "PROCUREMENT" },
+    offers: { none: { workerId, state: "DECLINED" } },
+    OR: [{ invitations: { some: { workerId } } }, openToTradeOf(workerId)],
+  };
 }
 
 /** Tenders whose page a worker can open, also when they are over: the worker was asked, or sent an offer. */

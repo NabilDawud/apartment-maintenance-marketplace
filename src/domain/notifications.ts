@@ -18,8 +18,12 @@ export const notificationKeys = [
   "workerOfferWithdrawn",
   "offerMessageReceived",
   "offerNotSelected",
+  "offerOpenAgain",
   "workOrderAwarded",
   "workerAssigned",
+  "jobTakenBack",
+  "jobGivenBack",
+  "workerReplaced",
   "workStarted",
   "workCompletionReady",
   "workSentBack",
@@ -44,7 +48,7 @@ export type NotificationParams = {
   rating?: number;
 };
 
-const toTender: string[] = ["tenderInvitationReceived", "tenderClosed", "offerNotSelected"];
+const toTender: string[] = ["tenderInvitationReceived", "tenderClosed", "offerNotSelected", "offerOpenAgain", "jobTakenBack"];
 const toRequestById: string[] = ["maintenanceRequestCreated", "workCompletionReady"];
 const toProperties: string[] = ["membershipRequested", "membershipDecided", "tenancyEnded", "tenantLeft", "unitOwnershipRequested", "unitOwnershipDecided", "unitMoved"];
 

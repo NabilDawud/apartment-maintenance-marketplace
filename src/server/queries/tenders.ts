@@ -96,6 +96,7 @@ export async function tenderDetails(viewer: Viewer, tenderId: string) {
   });
   if (!found) return null;
   const [offer] = found.offers;
+  const ended = offer?.state === "DECLINED" ? await db.workOrder.findUnique({ where: { acceptedOfferId: offer.id }, select: { endedById: true, endReason: true } }) : null;
   const isOpen = found.state === "OPEN" && found.request.status === "PROCUREMENT";
   const row = toRow(found, new Date());
   const live = offer && offer.state !== "WITHDRAWN" ? offer : null;
@@ -104,10 +105,12 @@ export async function tenderDetails(viewer: Viewer, tenderId: string) {
     isApproved: approved,
     brief: approved || live ? (found.sanitizedBrief ?? "") : null,
     offer: live ? { ...live, messages: live.messages.map(({ authorId, ...message }) => ({ ...message, mine: authorId === viewer.id })) } : null,
-    result: live?.state === "ACCEPTED" ? ("chosen" as const) : isOpen ? ("open" as const) : found.state === "AWARDED" ? ("notChosen" as const) : ("closed" as const),
+    result: ended ? (ended.endedById === viewer.id ? ("givenBack" as const) : ("takenBack" as const)) : live?.state === "ACCEPTED" ? ("chosen" as const) : isOpen ? ("open" as const) : found.state === "AWARDED" ? ("notChosen" as const) : ("closed" as const),
+    /** Why the job ended before the work was finished. */
+    endReason: ended?.endReason ?? null,
     // Only the chosen worker gets the way to the job, and with it the address.
     jobId: live?.state === "ACCEPTED" ? found.requestId : null,
-    canOffer: isOpen && approved && !row.isLate,
+    canOffer: isOpen && approved && !row.isLate && !ended,
   };
 }
 

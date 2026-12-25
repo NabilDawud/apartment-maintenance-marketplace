@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { assertRole, availableWorker, isAvailable, visibleRequests, type Viewer } from "@/server/access";
+import { activeJob, assertRole, availableWorker, isAvailable, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 
 export type WorkerCard = {
@@ -32,7 +32,7 @@ export async function workerRecords(workerIds: string[]) {
   const [tenants, owners, orders] = await Promise.all([
     db.tenantFeedback.groupBy({ by: ["workerId"], where, ...totals }),
     db.ownerFeedback.groupBy({ by: ["workerId"], where, ...totals }),
-    db.workOrder.groupBy({ by: ["workerId"], where: { workerId: { in: workerIds }, request: { status: { in: ["TENANT_CONFIRMED", "CLOSED"] } } }, _count: true }),
+    db.workOrder.groupBy({ by: ["workerId"], where: { ...activeJob, workerId: { in: workerIds }, request: { status: { in: ["TENANT_CONFIRMED", "CLOSED"] } } }, _count: true }),
   ]);
   return new Map(
     workerIds.map((id) => {

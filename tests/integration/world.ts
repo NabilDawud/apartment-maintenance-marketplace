@@ -95,6 +95,9 @@ export async function repair(stage: Stage = "reported") {
   return world;
 }
 
+/** The job of the worker who has it now. */
+export const jobOf = (requestId: string) => db.workOrder.findFirst({ where: { requestId, endedAt: null } });
+
 export async function statusOf(requestId: string) {
   return (await db.maintenanceRequest.findUniqueOrThrow({ where: { id: requestId } })).status;
 }

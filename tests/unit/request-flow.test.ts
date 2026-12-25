@@ -3,7 +3,7 @@ import { RequestStatus } from "@prisma/client";
 import { canCloseWithoutAnswer, isOpen, nextStep, stageOf, stages, type FlowState } from "@/domain/request-flow";
 
 const now = new Date("2026-12-24T12:00:00Z");
-const state = (over: Partial<FlowState>): FlowState => ({ status: "SUBMITTED", tender: null, completedAt: null, tenancyEnded: false, ...over });
+const state = (over: Partial<FlowState>): FlowState => ({ status: "SUBMITTED", tender: null, completedAt: null, tenancyEnded: false, job: null, ...over });
 const tender = (over: Partial<NonNullable<FlowState["tender"]>> = {}) => ({ offers: 0, lapsedOffers: 0, canAnswer: true, isPublic: false, deadline: null, ...over });
 
 describe("whose turn it is", () => {
@@ -19,6 +19,10 @@ describe("whose turn it is", () => {
     ["the deadline passed without offers", state({ status: "PROCUREMENT", tender: tender({ deadline: new Date("2026-12-23") }) }), "manager", "noOffers"],
     ["the owner stopped taking offers", state({ status: "PROCUREMENT" }), "manager", "findWorker"],
     ["a worker was chosen", state({ status: "ASSIGNED" }), "worker", "startWork"],
+    ["the planned day is today", state({ status: "ASSIGNED", job: { chosenAt: new Date("2026-09-15"), plannedFor: new Date("2026-12-24") } }), "worker", "startWork"],
+    ["the planned day has passed", state({ status: "ASSIGNED", job: { chosenAt: now, plannedFor: new Date("2026-12-23") } }), "manager", "lateStart"],
+    ["no day was planned, for less than a week", state({ status: "ASSIGNED", job: { chosenAt: new Date("2026-12-18T12:00:00Z"), plannedFor: null } }), "worker", "startWork"],
+    ["no day was planned, for a week", state({ status: "ASSIGNED", job: { chosenAt: new Date("2026-12-17T12:00:00Z"), plannedFor: null } }), "manager", "lateStart"],
     ["work is under way", state({ status: "IN_PROGRESS" }), "worker", "finishWork"],
     ["the worker says it is finished", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now }), "tenant", "confirmWork"],
     ["the tenant has not answered for 3 days", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: new Date("2026-12-21T11:00:00Z") }), "manager", "closeWithoutAnswer"],

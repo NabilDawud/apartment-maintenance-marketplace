@@ -32,6 +32,8 @@ export const requestEvents = [
   "TENDER_CHANGED",
   "TENDER_CLOSED",
   "WORKER_CHOSEN",
+  "JOB_TAKEN_BACK",
+  "JOB_GIVEN_BACK",
   "WORK_STARTED",
   "WORK_FINISHED",
   "WORK_SENT_BACK",

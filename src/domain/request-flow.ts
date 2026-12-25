@@ -1,4 +1,5 @@
 import type { RequestStatus } from "@prisma/client";
+import { isDayPassed } from "./dates";
 
 /** What the next step depends on. `tender` is the round that is open now, if any. */
 export type FlowState = {
@@ -6,6 +7,8 @@ export type FlowState = {
   tender: OpenTender | null;
   completedAt: Date | null;
   tenancyEnded: boolean;
+  /** The job of the worker who was chosen, if there is one. */
+  job: { chosenAt: Date; plannedFor: Date | null } | null;
 };
 
 type OpenTender = {
@@ -30,6 +33,7 @@ export type Step =
   | "inviteOthers"
   | "noWorkers"
   | "startWork"
+  | "lateStart"
   | "finishWork"
   | "confirmWork"
   | "closeWithoutAnswer"
@@ -40,11 +44,22 @@ export type Step =
 
 export const ANSWER_DAYS = 3;
 
+/** How long a worker may take to start when no day was planned. */
+const START_DAYS = 7;
+
+const daysSince = (then: Date, now: Date) => (now.getTime() - then.getTime()) / 86_400_000;
+
+/** The chosen worker should have started by now: the planned day has passed, or a week when there was none. */
+export function isStartLate({ status, job }: Pick<FlowState, "status" | "job">, now = new Date()) {
+  if (status !== "ASSIGNED" || !job) return false;
+  return job.plannedFor ? isDayPassed(job.plannedFor, now) : daysSince(job.chosenAt, now) >= START_DAYS;
+}
+
 /** The owner may close finished work when the tenant has not answered, or no longer lives there. */
 export function canCloseWithoutAnswer(state: FlowState, now = new Date()) {
   if (state.status !== "AWAITING_TENANT_CONFIRMATION") return false;
   if (state.tenancyEnded) return true;
-  return state.completedAt !== null && now.getTime() - state.completedAt.getTime() >= ANSWER_DAYS * 86_400_000;
+  return state.completedAt !== null && daysSince(state.completedAt, now) >= ANSWER_DAYS;
 }
 
 /** Who has to act now, and on what. The whole interface follows this one answer. */
@@ -62,7 +77,7 @@ export function nextStep(state: FlowState, now = new Date()): { who: Turn; step:
       return { who: "workers", step: "sendOffers" };
     }
     case "ASSIGNED":
-      return { who: "worker", step: "startWork" };
+      return isStartLate(state, now) ? { who: "manager", step: "lateStart" } : { who: "worker", step: "startWork" };
     case "IN_PROGRESS":
       return { who: "worker", step: "finishWork" };
     case "AWAITING_TENANT_CONFIRMATION":

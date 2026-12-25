@@ -96,6 +96,8 @@ export async function closeTender(viewer: Viewer, tenderId: string) {
     const tender = await managedTender(tx, viewer, tenderId);
     const closed = tender.state === "OPEN" && (await closeOpenTender(tx, tender.request.id, "CLOSED_NO_AWARD"));
     if (!closed) throw new DomainError("TENDER_CLOSED");
+    // The search starts again now. Lists show since when a request has been waiting.
+    await moveRequest(tx, tender.request.id, ["PROCUREMENT"], "PROCUREMENT");
     await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CLOSED");
     await notify(tx, closed.workerIds, "tenderClosed", tenderId, { tenderId, requestTitle: tender.request.title });
   });
@@ -144,6 +146,8 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
         schedule: offer.proposedDate && !isDayPassed(offer.proposedDate, now) ? offer.proposedDate.toISOString() : null,
         duration: offer.duration,
         offerVersion: offer.version,
+        // Before the first event and comment of this job: the worker reads what comes after it.
+        assignedAt: now,
         locationSnapshot: [building.name, request.unit.label, building.address, building.area].join("، "),
       },
     });
@@ -151,7 +155,7 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
     await recordEvent(tx, viewer.id, request.id, "WORKER_CHOSEN");
     await notify(tx, offer.workerId, "workOrderAwarded", order.id, params);
     await notify(tx, request.tenantId, "workerAssigned", order.id, params);
-    await notify(tx, others.map((other) => other.workerId), "offerNotSelected", offer.procurementId, {
+    await notify(tx, others.map((other) => other.workerId), "offerNotSelected", order.id, {
       tenderId: offer.procurementId,
       requestTitle: request.title,
     });

@@ -1,14 +1,14 @@
 import type { CommentAudience, Prisma, RequestStatus, Urgency } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
 import { canCloseWithoutAnswer } from "@/domain/request-flow";
-import { assertRole, managersOf, visibleRequests, type Tx, type Viewer } from "@/server/access";
+import { activeJob, assertRole, managersOf, visibleRequests, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 
 const withPeople = {
   unit: { include: { building: { select: { name: true, address: true, area: true, ownerId: true, canManageUnitRequests: true } } } },
   tenancy: { select: { endedAt: true } },
-  workOrders: { select: { id: true, workerId: true, completedAt: true } },
+  workOrders: { where: activeJob, select: { id: true, workerId: true, completedAt: true } },
 } satisfies Prisma.MaintenanceRequestInclude;
 
 /** Loads a request the person may open. Anything else does not exist for them. */
@@ -105,11 +105,12 @@ export async function closeRequest(viewer: Viewer, requestId: string) {
         tender: null,
         completedAt: request.workOrder?.completedAt ?? request.updatedAt,
         tenancyEnded: request.tenancy.endedAt !== null,
+        job: null,
       };
       if (!canCloseWithoutAnswer(state)) throw new DomainError("TOO_EARLY");
     }
     await moveRequest(tx, requestId, [request.status === "AWAITING_TENANT_CONFIRMATION" ? request.status : "TENANT_CONFIRMED"], "CLOSED");
-    await tx.workOrder.updateMany({ where: { requestId }, data: { closedAt: new Date() } });
+    await tx.workOrder.updateMany({ where: { requestId, ...activeJob }, data: { closedAt: new Date() } });
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_CLOSED");
     const people = [request.tenantId, ...(request.workOrder ? [request.workOrder.workerId] : [])];
     await notify(tx, people, "requestClosed", event.id, { requestId, requestTitle: request.title });
