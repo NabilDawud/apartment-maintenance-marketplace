@@ -27,11 +27,14 @@ type Props = {
   ask?: { title: string; text: string; submit: string };
 };
 
+// Browsers write every line end as \n in the value, but keep \r\n of a saved text in the default value.
+const sameText = (field: HTMLInputElement | HTMLTextAreaElement) => field.value === field.defaultValue.replace(/\r\n/g, "\n");
+
 /** Whether anything differs from what the form showed when the page was opened. */
 const isChanged = (form: HTMLFormElement) =>
   [...form.elements].some(
     (field) =>
-      ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && field.value !== field.defaultValue) ||
+      ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && !sameText(field)) ||
       (field instanceof HTMLInputElement && field.checked !== field.defaultChecked) ||
       (field instanceof HTMLSelectElement && [...field.options].some((option) => option.selected !== option.defaultSelected)),
   );

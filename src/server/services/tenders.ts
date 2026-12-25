@@ -1,5 +1,5 @@
 import type { ProcurementMode } from "@prisma/client";
-import { assertUpcoming } from "@/domain/dates";
+import { assertUpcoming, isDayPassed } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { assertRole, availableWorker, managedUnits, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
@@ -141,7 +141,7 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
         currency: offer.currency,
         scope: offer.scopeInclusions,
         // A day that has already passed is not a plan. The owner saw that before choosing.
-        schedule: offer.proposedDate && offer.proposedDate > now ? offer.proposedDate.toISOString() : null,
+        schedule: offer.proposedDate && !isDayPassed(offer.proposedDate, now) ? offer.proposedDate.toISOString() : null,
         duration: offer.duration,
         offerVersion: offer.version,
         locationSnapshot: [building.name, request.unit.label, building.address, building.area].join("، "),

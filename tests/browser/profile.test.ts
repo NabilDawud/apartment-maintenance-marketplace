@@ -1,10 +1,14 @@
 import { expect, test } from "vitest";
 import en from "@/messages/en.json";
+import { db } from "@/server/db";
 import { trade, worker } from "../integration/world";
 import { visit } from "./visit";
 
 test("an approved worker is asked before a change is sent, and nothing is sent without one", async () => {
-  const page = await visit(await worker((await trade()).id, "Asked first"), "/profile");
+  const viewer = await worker((await trade()).id, "Asked first");
+  // The first version saved the line ends of the browser.
+  await db.workerProfile.update({ where: { id: viewer.id }, data: { bio: "Ten years\r\nof plumbing" } });
+  const page = await visit(viewer, "/profile");
   const send = page.getByRole("button", { name: en.profile.send });
   const question = page.getByRole("dialog", { name: en.profile.againTitle });
   const status = page.getByRole("heading", { level: 2 }).first();

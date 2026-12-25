@@ -193,7 +193,8 @@ export async function hasSeveralUnits(viewer: Viewer) {
 }
 
 /** The label of a unit whose requests this person can filter by. */
-export async function managedUnitLabel(viewer: Viewer, unitId: string) {
-  if (viewer.role !== "OWNER") return null;
-  return db.unit.findFirst({ where: { AND: [{ id: unitId }, managedUnits(viewer.id)] }, select: { id: true, label: true, building: { select: { name: true } } } });
+export async function unitToFilter(viewer: Viewer, unitId: string) {
+  if (viewer.role !== "OWNER" && viewer.role !== "TENANT") return null;
+  const theirs = viewer.role === "OWNER" ? managedUnits(viewer.id) : { requests: { some: { tenantId: viewer.id } } };
+  return db.unit.findFirst({ where: { AND: [{ id: unitId }, theirs] }, select: { id: true, label: true, building: { select: { name: true } } } });
 }

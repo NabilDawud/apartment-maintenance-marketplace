@@ -19,7 +19,7 @@ export default function proxy(request: NextRequest) {
   const { nextUrl } = request;
   if (isBroken(nextUrl)) {
     // Not a rewrite: Next.js decodes the original address again before it shows a page.
-    const locale = routing.locales.find((language) => nextUrl.pathname.startsWith(`/${language}/`)) ?? routing.defaultLocale;
+    const locale = routing.locales.find((language) => language === nextUrl.pathname.split("/")[1]) ?? routing.defaultLocale;
     return NextResponse.redirect(new URL(`/${locale}/not-found`, request.url));
   }
 

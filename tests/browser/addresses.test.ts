@@ -15,6 +15,8 @@ test.concurrent.for(broken)("%s: this page does not exist", async (address) => {
 });
 
 test("a broken address answers in its own language", async () => {
+  const start = await visit(null, "?unit=%00");
+  await start.getByRole("heading", { level: 1, name: en.problems.notFound }).waitFor();
   const page = await visit(null, "/join/%E0%A4%A", { locale: "ar" });
   await page.getByRole("heading", { level: 1, name: ar.problems.notFound }).waitFor();
   expect(await page.locator("html").getAttribute("dir")).toBe("rtl");

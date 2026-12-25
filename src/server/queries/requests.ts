@@ -1,4 +1,5 @@
 import type { Prisma, RequestStatus } from "@prisma/client";
+import { isDayPassed } from "@/domain/dates";
 import { canCloseWithoutAnswer, FINISHED, isOpen, nextStep, type FlowState } from "@/domain/request-flow";
 import { availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
@@ -14,7 +15,7 @@ const rowSelect = {
   urgency: true,
   createdAt: true,
   updatedAt: true,
-  category: { select: { id: true, code: true, nameAr: true, nameEn: true, _count: { select: { workerCategories: { where: { worker: availableWorker } } } } } },
+  category: { select: { id: true, code: true, nameAr: true, nameEn: true, workerCategories: { where: { worker: availableWorker }, select: { workerId: true } } } },
   unit: { select: { id: true, label: true, type: true, floor: true, building: { select: { id: true, name: true } } } },
   tenant: { select: { name: true } },
   tenancy: { select: { endedAt: true } },
@@ -24,8 +25,7 @@ const rowSelect = {
       mode: true,
       deadline: true,
       offers: { where: { state: "SUBMITTED" }, select: { totalAgorot: true, validUntil: true, worker: { select: { status: true, user: { select: { isActive: true } } } } } },
-      invitations: { where: { response: { not: "DECLINED" }, worker: availableWorker }, select: { id: true }, take: 1 },
-      _count: { select: { invitations: { where: { worker: availableWorker } } } },
+      invitations: { where: { worker: availableWorker }, select: { workerId: true, response: true } },
     },
   },
   workOrders: { select: { completedAt: true, worker: { select: { user: { select: { name: true } } } } } },
@@ -38,13 +38,14 @@ const turnOf = { TENANT: "tenant", OWNER: "manager", WORKER: "worker", SUPER_ADM
 function openTender({ category, procurements: [tender] }: Row, now: Date) {
   if (!tender) return null;
   const isPublic = tender.mode === "PUBLIC";
+  const asked = new Set(tender.invitations.map((invitation) => invitation.workerId));
   const prices = tender.offers.filter((offer) => offer.validUntil > now && isAvailable(offer.worker)).map((offer) => offer.totalAgorot);
   return {
     prices,
     offers: prices.length,
     lapsedOffers: tender.offers.length - prices.length,
     // Someone who was asked and has not declined. In an open round also workers without an invitation: they were approved later.
-    canAnswer: tender.invitations.length > 0 || (isPublic && category._count.workerCategories > tender._count.invitations),
+    canAnswer: tender.invitations.some(({ response }) => response !== "DECLINED") || (isPublic && category.workerCategories.some(({ workerId }) => !asked.has(workerId))),
     isPublic,
     deadline: tender.deadline,
   };
@@ -214,7 +215,7 @@ async function openRound(viewer: Viewer, requestId: string) {
       ...offer,
       workerName: worker.user.name,
       isExpired: offer.validUntil <= now,
-      isDayPassed: offer.proposedDate !== null && offer.proposedDate <= now,
+      isDayPassed: offer.proposedDate !== null && isDayPassed(offer.proposedDate, now),
       isAvailable: isAvailable(worker),
       /** The page of a worker whose account is switched off does not exist. */
       hasPage: worker.user.isActive,
@@ -314,7 +315,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           amountAgorot: isOwner || isWorker ? order.amountAgorot : null,
           scope: order.scope,
           date: plannedFor,
-          isDayPassed: status === "ASSIGNED" && plannedFor !== null && plannedFor <= now,
+          isDayPassed: status === "ASSIGNED" && plannedFor !== null && isDayPassed(plannedFor, now),
           duration: order.duration,
           notes: order.completionNotes,
           ratings: { tenant: order.tenantFeedback, owner: order.ownerFeedback },

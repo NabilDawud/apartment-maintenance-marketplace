@@ -164,6 +164,18 @@ describe("the profile of an approved worker", () => {
     expect(await db.notification.count({ where: { recipientId: admin.id, resourceId: { startsWith: viewer.id } } })).toBe(0);
   });
 
+  test("stays approved when it is sent without a change after a trade and an area were switched off", async () => {
+    const { viewer, saved, profile } = await approved();
+    const [oldTrade, { areaId: oldArea }] = [await trade(), await db.workerServiceArea.findFirstOrThrow({ where: { workerId: (await worker(saved.categoryIds[0], "Elsewhere")).id } })];
+    await db.workerCategory.create({ data: { workerId: viewer.id, categoryId: oldTrade.id, yearsOfExperience: 10 } });
+    await db.workerServiceArea.create({ data: { workerId: viewer.id, areaId: oldArea } });
+    await db.serviceCategory.update({ where: { id: oldTrade.id }, data: { isActive: false } });
+    await db.serviceArea.update({ where: { id: oldArea }, data: { isActive: false } });
+    // The form offers only what is switched on.
+    expect(await submitProfile(viewer, saved)).toBe(false);
+    expect(await profile()).toEqual({ status: "APPROVED", currentRevision: 1 });
+  });
+
   test("sent with a change, is checked again, but the same change is not sent twice", async () => {
     const { viewer, saved, profile } = await approved();
     const admin = await person("SUPER_ADMIN");
