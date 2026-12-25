@@ -1,9 +1,11 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError } from "better-auth/api";
+import { after } from "next/server";
 import { MAX_NAME, PASSWORD_LENGTH } from "@/domain/account";
 import { cleanName } from "@/domain/text";
 import { db } from "./db";
+import { canSendMail, sendResetLink } from "./mail";
 
 /** What people can choose when they register. Administrators are created with `npm run db:provision-admin`. */
 const openRoles = ["OWNER", "TENANT", "WORKER"];
@@ -12,7 +14,11 @@ const openRoles = ["OWNER", "TENANT", "WORKER"];
 const previewAddresses = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].flatMap((host) => (host ? [`https://${host}`] : []));
 
 const minute = 60;
-const day = 24 * 60 * minute;
+const hour = 60 * minute;
+const day = 24 * hour;
+
+/** Nobody gets more mails than this in an hour, however many visitors ask for them. */
+const MAX_RESET_MAILS = 3;
 
 export const authOptions = {
   database: prismaAdapter(db, { provider: "postgresql" }),
@@ -21,7 +27,20 @@ export const authOptions = {
     enabled: true,
     minPasswordLength: PASSWORD_LENGTH.min,
     maxPasswordLength: PASSWORD_LENGTH.max,
+    resetPasswordTokenExpiresIn: hour,
+    revokeSessionsOnPasswordReset: true,
+    // Also ends the other links this person was sent.
+    onPasswordReset: async ({ user }: { user: { id: string } }) => void (await db.verification.deleteMany({ where: { value: user.id } })),
+    ...(canSendMail() && {
+      // The mail goes out after the answer. Otherwise the answer would take longer for an address that has an account.
+      sendResetPassword: async ({ user, url, token }: { user: { email: string }; url: string; token: string }) => {
+        const page = new URL(url).searchParams.get("callbackURL");
+        after(() => sendResetLink(user.email, page?.startsWith("/en/") ? "en" : "ar", token));
+      },
+    }),
   },
+  // Whoever can read the database cannot use the links.
+  verification: { storeIdentifier: "hashed" },
   user: {
     additionalFields: {
       // `input: false` keeps these out of every endpoint. The role is set once, when the account is created.
@@ -50,6 +69,12 @@ export const authOptions = {
         },
       },
     },
+    verification: {
+      create: {
+        // Refusing here gives the same answer as an address without an account.
+        before: async ({ value }) => (await db.verification.count({ where: { value, createdAt: { gt: new Date(Date.now() - hour * 1000) } } })) < MAX_RESET_MAILS,
+      },
+    },
     session: {
       create: {
         before: async (session, context) => {
@@ -67,10 +92,19 @@ export const authOptions = {
     max: 100,
     customRules: {
       "/sign-in/email": { window: minute, max: 10 },
-      "/sign-up/email": { window: 60 * minute, max: 20 },
+      "/sign-up/email": { window: hour, max: 20 },
       "/change-password": { window: minute, max: 5 },
+      "/request-password-reset": { window: hour, max: 5 },
+      "/reset-password": { window: minute, max: 10 },
     },
   },
 } satisfies BetterAuthOptions;
 
 export const auth = betterAuth(authOptions);
+
+/** Whether a link to a new password can still be used. Asking does not use it up. */
+export async function resetLinkWorks(token: string) {
+  const { internalAdapter } = await auth.$context;
+  const link = await internalAdapter.findVerificationValue(`reset-password:${token}`);
+  return Boolean(link && link.expiresAt > new Date());
+}

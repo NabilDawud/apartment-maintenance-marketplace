@@ -85,6 +85,17 @@ If the address already has an account, the script changes nothing and tells you 
 
 Vercel's integration for Neon sets both addresses by itself.
 
+### Mail, for “Forgot your password?”
+
+The app sends mail through [Resend](https://resend.com). Without it everything else works, and the login page does not offer a new password.
+
+1. In Resend, add a domain. Use a name of its own under yours, such as `mail.example.com`, so that the mail you already have there is not affected.
+2. Add the records that Resend shows at the company where you manage your domain, and wait until Resend says “Verified”. Leave click tracking off: it would replace the links in the mails.
+3. In Resend, create an API key with “Sending access” for this domain only.
+4. In Vercel, set `RESEND_API_KEY`, and `MAIL_FROM` to an address of that domain, such as `Siyana <no-reply@mail.example.com>`. Set both for production only, and deploy again.
+
+When a mail cannot be sent, the visitor does not notice. The reason is in Vercel's log, under “A mail was not sent”.
+
 ### New versions change the database by themselves
 
 Vercel runs `vercel-build` instead of `build`. After a production build it applies new migrations with [prisma/deploy.mjs](prisma/deploy.mjs), and only then the new version goes online. Previews never change a database. When the build or a migration fails, the version before stays online.

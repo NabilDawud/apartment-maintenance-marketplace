@@ -741,6 +741,23 @@
     "OWNERText": "Receive reports, compare offers and choose the worker.",
     "WORKER": "I do repairs",
     "WORKERText": "Send offers for jobs near you. An administrator checks your profile first.",
+    "forgot": "Forgot your password?",
+    "forgotText": "Write the email address of your account. We send you a link to choose a new password.",
+    "sendLink": "Send the link",
+    "sent": "Check your email",
+    "sentText": "If {email} has an account, a link is on its way. It works once, within one hour.",
+    "sentHelp": "Nothing there after a few minutes? Look in the spam folder and check the address.",
+    "otherAddress": "Use another address",
+    "backToLogin": "Back to the login",
+    "resetTitle": "Choose a new password",
+    "resetText": "After that you are logged out on every device.",
+    "newPassword": "New password",
+    "savePassword": "Save the password",
+    "resetDone": "Your password is changed",
+    "resetDoneText": "Log in with the new one.",
+    "deadLink": "This link no longer works",
+    "deadLinkText": "A link works once, within one hour. Ask for a new one.",
+    "newLink": "Ask for a new link",
     "errors": {
       "INVALID_EMAIL_OR_PASSWORD": "The email or the password is wrong. Check both and try again.",
       "ACCOUNT_DISABLED": "This account is switched off. Contact the administrator to switch it on.",
@@ -754,8 +771,18 @@
       "OFFLINE": "No connection. Check your internet and try again.",
       "REQUIRED": "Fill this in.",
       "ROLE_REQUIRED": "Choose one of the three.",
+      "INVALID_TOKEN": "This link no longer works. Ask for a new one.",
+      "TOO_MANY_HOUR": "Too many attempts. Try again in an hour.",
       "UNKNOWN": "That did not work. Try again in a moment."
     }
+  },
+  "mail": {
+    "resetSubject": "Choose a new password for {brand}",
+    "resetTitle": "Choose a new password",
+    "resetWhy": "Somebody asked for a new password for the {brand} account with this email address.",
+    "resetOnce": "The link works once, within one hour.",
+    "resetNotYou": "Was it not you? Then you don’t have to do anything. Your password stays the same.",
+    "resetByHand": "If the button does not work, open this address:"
   },
   "landing": {
     "title": "Every repair in your building has a light. It goes out when the work is done.",
