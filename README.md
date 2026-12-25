@@ -100,4 +100,4 @@ The first versions created their tables with `prisma db push`, so Prisma does no
    npm run db:deploy
    ```
 
-The second migration also repairs rows that earlier bugs left behind: tenants who joined the same unit twice, and offers still open on cancelled requests. It deletes nothing. The old version of the app keeps working with the new tables until the new one is online.
+The other migrations also repair rows that earlier bugs left behind: tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.
