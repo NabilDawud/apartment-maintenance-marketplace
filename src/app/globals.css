@@ -77,6 +77,8 @@
     font-family: var(--font-sans);
     font-size: var(--text-base);
     line-height: var(--text-base--line-height);
+    /* Long names and codes break instead of widening the page. Not "anywhere": columns would shrink to single letters. */
+    overflow-wrap: break-word;
   }
 
   h1,
@@ -104,14 +106,9 @@
     text-align: right;
   }
 
-  /* Long names and codes wrap instead of widening the page. */
-  h1,
-  h2,
-  h3,
-  p,
-  dd,
-  li {
-    overflow-wrap: anywhere;
+  /* A grid is as wide as its place, also with a long word in it. */
+  .grid {
+    grid-auto-columns: minmax(0, 1fr);
   }
 
   button,
@@ -141,8 +138,8 @@
     *,
     ::before,
     ::after {
-      animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
+      animation: none !important;
+      transition: none !important;
     }
   }
 }
@@ -151,10 +148,11 @@
   /* An enamel number plate, like the ones beside an apartment door. */
   .plate {
     display: inline-flex;
+    flex: none;
     align-items: center;
     justify-content: center;
     min-width: 3.25rem;
-    max-width: 9rem;
+    max-width: 6.5rem;
     min-height: 2.75rem;
     padding: 0.35rem 0.75rem;
     border-radius: var(--radius-plate);
@@ -167,14 +165,18 @@
     font-size: 1.5rem;
     font-weight: 700;
     line-height: 1.1;
+    word-spacing: 0.15em;
     text-align: center;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+
+    @media (width >= 40rem) {
+      max-width: 9rem;
+    }
   }
 
+  /* For long names, the way they are painted smaller on a real plate. */
   .plate-sm {
-    min-width: 2.5rem;
-    min-height: 2.1rem;
-    padding: 0.2rem 0.6rem;
+    padding: 0.3rem 0.6rem;
     font-size: 1.2rem;
   }
 

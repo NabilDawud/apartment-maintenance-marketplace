@@ -71,11 +71,11 @@ export function BottomMenu(menu: Menu) {
   return (
     <nav aria-label={t("label")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       {itemsFor(menu).map(({ href, key, icon: Icon }) => (
-        <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-1 text-[0.8125rem] font-medium leading-5 text-muted aria-[current=page]:text-plate">
+        <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-1 text-[min(0.8125rem,5.5vw)] font-medium leading-5 text-muted aria-[current=page]:text-plate max-[22rem]:text-[0.75rem]">
           <span className="grid h-7 w-12 place-items-center rounded-plate group-aria-[current=page]:bg-plate group-aria-[current=page]:text-white">
             <Icon aria-hidden className="size-5" />
           </span>
-          <span className="max-w-full truncate">{t(key)}</span>
+          <span className="max-w-full hyphens-auto text-center">{t(key)}</span>
         </Link>
       ))}
     </nav>
@@ -87,7 +87,7 @@ export function TopLinks({ unread }: { unread: number }) {
   const t = useTranslations("nav");
   const isHere = useIsHere();
   return (
-    <div className="flex">
+    <div className="flex min-w-0">
       {[notifications, account].map(({ href, key, icon: Icon }) => (
         <Link key={href} href={href} aria-current={isHere(href)} aria-label={key === "notifications" && unread ? `${t(key)}: ${t("unread", { count: unread })}` : t(key)} className="relative grid size-11 place-items-center rounded-control aria-[current=page]:text-plate">
           <Icon aria-hidden className="size-6" />

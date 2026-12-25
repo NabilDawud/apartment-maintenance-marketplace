@@ -26,22 +26,24 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
         <br />
         {round.deadline ? t("until", { date: formatDate(round.deadline, locale) }) : t("noDeadline")}
       </p>
-      <div className="mt-3 flex flex-wrap gap-3">
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-3">
         <ActionDialog label={t("change")} title={t("changeTitle")} action={changeTender} fields={{ tenderId: round.id }} submit={useTranslations("ui")("save")}>
           {!round.isPublic && moreWorkers.length > 0 && <ChoiceField name="workerIds" legend={t("who")} choices={moreWorkers} many columns="" />}
           {!round.isPublic && <CheckField name="openToAll" label={t("openToAll")} />}
           <TextField name="deadline" type="date" {...upcomingDays()} defaultValue={round.deadline ? dateInput(round.deadline) : ""} label={t("deadline")} optional />
         </ActionDialog>
-        <ActionDialog label={t("stop")} look="quietDanger" title={t("stopTitle")} text={t("stopText")} action={closeTender} fields={{ tenderId: round.id }} submit={t("stop")} submitLook="danger" />
+        <ActionDialog className="-ms-2" label={t("stop")} look="quietDanger" title={t("stopTitle")} text={t("stopText")} action={closeTender} fields={{ tenderId: round.id }} submit={t("stop")} submitLook="danger" />
       </div>
       {round.offers.length === 0 ? (
         <p className="mt-5 border-y border-line py-6 text-muted">{t("none")}</p>
       ) : (
-        <ul className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:gap-x-0">
-          {round.offers.map((offer) => (
-            <Offer key={offer.id} offer={offer} isLate={round.isLate} />
-          ))}
-        </ul>
+        <div className="@container mt-5">
+          <ul className="grid gap-4 @min-[43rem]:grid-cols-[minmax(0,1fr)_auto_auto_auto] @min-[43rem]:gap-x-0">
+            {round.offers.map((offer) => (
+              <Offer key={offer.id} offer={offer} isLate={round.isLate} />
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
@@ -57,8 +59,8 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
   const changed = (offer.updatedFields as OfferField[]).filter((field) => t.has(`field.${field}`)).map((field) => t(`field.${field}`));
   const problem = !offer.isAvailable ? t("unavailable") : offer.isExpired ? t(isLate ? "expiredLate" : "expired") : null;
   return (
-    <li className="rounded-control border border-line bg-white p-5 md:col-span-full md:grid md:grid-cols-subgrid md:items-start md:gap-x-0 md:p-6">
-      <div className="min-w-0 md:pe-6">
+    <li className="rounded-control border border-line bg-white p-5 @lg:p-6 @min-[43rem]:col-span-full @min-[43rem]:grid @min-[43rem]:grid-cols-subgrid @min-[43rem]:items-start @min-[43rem]:gap-x-0">
+      <div className="min-w-0 @min-[43rem]:pe-6">
         <h3 className="text-item">
           {offer.hasPage ? (
             <Link href={`/workers/${offer.workerId}`} className="-my-2 inline-block py-2 underline decoration-plate/30 underline-offset-4 hover:decoration-plate">
@@ -72,14 +74,14 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
           <Rating {...offer.record} />
         </p>
       </div>
-      <dl className="mt-4 grid grid-cols-3 gap-4 md:contents">
+      <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 @md:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)] @min-[43rem]:contents">
         <Fact label={t("price")} strong>
           {price}
         </Fact>
         <Fact label={t("date")}>{offer.isDayPassed ? ui("passed", { date: day }) : day}</Fact>
         <Fact label={t("duration")}>{offer.duration ?? "–"}</Fact>
       </dl>
-      <div className="mt-4 border-t border-line pt-4 md:col-span-full">
+      <div className="mt-4 border-t border-line pt-4 @min-[43rem]:col-span-full">
         <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2">
           <Text label={t("includes")}>{offer.scopeInclusions}</Text>
           {offer.assumptions && <Text label={t("conditions")}>{offer.assumptions}</Text>}
@@ -120,9 +122,9 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
 
 function Fact({ label, strong, children }: { label: string; strong?: boolean; children: ReactNode }) {
   return (
-    <div className="min-w-0 md:border-s md:border-line md:px-5 md:last:pe-0">
+    <div className={`min-w-0 @min-[43rem]:max-w-44 @min-[43rem]:border-s @min-[43rem]:border-line @min-[43rem]:px-5 @min-[43rem]:last:pe-0 ${strong ? "@max-md:col-span-full" : ""}`}>
       <dt className="text-sm text-muted">{label}</dt>
-      <dd className={strong ? "whitespace-nowrap font-display text-item font-bold" : "md:whitespace-nowrap"}>{children}</dd>
+      <dd className={strong ? "whitespace-nowrap font-display text-item font-bold" : ""}>{children}</dd>
     </div>
   );
 }

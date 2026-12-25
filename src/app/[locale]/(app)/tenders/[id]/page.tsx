@@ -50,9 +50,11 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
       narrow
       back={{ href: "/tenders", label: t("title") }}
       title={
-        <span className="flex items-start gap-4">
+        <span className="flex flex-wrap items-start gap-4">
           <TradeMark code={tender.category.code} />
-          <span dir="auto">{tender.title}</span>
+          <span dir="auto" className="min-w-0 flex-1 basis-28">
+            {tender.title}
+          </span>
         </span>
       }
       intro={tender.urgency === "URGENT" && <Urgent />}

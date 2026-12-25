@@ -48,7 +48,11 @@ Numbers are Latin digits in both languages. Dates and prices come from `src/doma
 ## Rules
 
 - No shadows and no gradients. Edges are 4 px on plates and 6 px on everything else.
-- Everything that can be pressed is at least 44 px high, and nothing scrolls sideways at 360 px.
+- Everything that can be pressed is at least 44 px high.
+- Nothing touches or leaves its box from 320 px on, and no page is wider than the screen, also with text at 200 %. `tests/browser/layout.test.ts` opens every page with long names in both languages and looks for that.
+- Parts that stand in wide and in narrow places ask for the room they have (`@container`, `@lg:`), not for the size of the screen (`lg:`).
+- The sign with a unit's name never shrinks. Names from seven letters on are written smaller, and long ones wrap between words.
+- Nothing moves for people who asked for less motion.
 - Use `start` and `end` instead of left and right, so that both directions work. Icons that point somewhere are mirrored in Arabic.
 - Text that people wrote gets `dir="auto"` or a `<bdi>`. Inside a sentence, wrap it with `isolate()`.
 - Buttons say what they do, with the same words as the message that follows.

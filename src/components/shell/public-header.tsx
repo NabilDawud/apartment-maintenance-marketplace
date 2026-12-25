@@ -11,7 +11,7 @@ export function PublicHeader({ onDusk, children }: { onDusk?: boolean; children?
         {t("skip")}
       </a>
       <Logo href="/" onDusk={onDusk} />
-      <div className="flex items-center gap-1 sm:gap-3">
+      <div className="flex flex-wrap items-center gap-1 sm:gap-3">
         <LanguageLink />
         {children}
       </div>

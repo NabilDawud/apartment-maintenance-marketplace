@@ -20,9 +20,9 @@ export async function TenantProperties({ viewer }: { viewer: Viewer }) {
         <ul className="mb-12 grid gap-4">
           {tenancies.map(({ id, unit, startedAt }) => (
             <li key={id} className="flex flex-wrap items-start justify-between gap-6 rounded-control border border-line bg-white p-5 sm:p-7">
-              <div className="flex min-w-0 items-start gap-5">
+              <div className="flex min-w-0 flex-wrap items-start gap-5">
                 <Plate>{unit.label}</Plate>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1 basis-28">
                   <h2 className="text-section">{unit.building.name}</h2>
                   <p className="mt-1">
                     <bdi>{unit.building.address}</bdi>
@@ -34,11 +34,12 @@ export async function TenantProperties({ viewer }: { viewer: Viewer }) {
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
                 <ButtonLink href={{ pathname: "/requests/new", query: { unit: unit.id } }}>{requests("report")}</ButtonLink>
                 <ActionDialog
                   label={t("leave")}
                   look="quietDanger"
+                  className="-ms-2"
                   title={t("leaveTitle", { unit: isolate(unit.label) })}
                   text={t("leaveText")}
                   action={endTenancy}

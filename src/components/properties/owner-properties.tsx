@@ -60,9 +60,9 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
           <ul className="grid gap-4">
             {others.map((unit) => (
               <li key={unit.id} className="grid gap-5 rounded-control border border-line bg-white p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="flex min-w-0 items-start gap-4">
+                <div className="flex min-w-0 flex-wrap items-start gap-4">
                   <Plate>{unit.label}</Plate>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 basis-28">
                     <p className="text-lg font-semibold">
                       <bdi>{unit.building.name}</bdi>
                     </p>

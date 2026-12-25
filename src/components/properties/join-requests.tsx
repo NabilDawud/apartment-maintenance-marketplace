@@ -6,6 +6,7 @@ import type { IncomingJoinRequest } from "@/server/queries/properties";
 import { ActionForm, SubmitButton } from "../ui/action-form";
 import { ActionDialog } from "../ui/dialog";
 import { Light, Plate } from "../ui/marks";
+import { rowColumns } from "../ui/rows";
 
 /** People who ask to join a unit, or to take one over, with the answer beside them. */
 export function JoinRequestRows({ requests }: { requests: IncomingJoinRequest[] }) {
@@ -14,7 +15,7 @@ export function JoinRequestRows({ requests }: { requests: IncomingJoinRequest[] 
   return requests.map(({ id, kind, person, unit, submittedAt }) => {
     const values = { name: isolate(person.name), unit: isolate(unit.label), building: isolate(unit.building.name) };
     return (
-      <li key={id} className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 py-4 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-5">
+      <li key={id} className={rowColumns.row}>
         <span className="self-start pt-0.5">
           <Plate>{unit.label}</Plate>
         </span>
@@ -29,7 +30,7 @@ export function JoinRequestRows({ requests }: { requests: IncomingJoinRequest[] 
             </span>
           </p>
         </div>
-        <div className="col-start-2 flex flex-wrap items-start gap-3 sm:col-start-3">
+        <div className={`flex flex-wrap items-start gap-3 ${rowColumns.action}`}>
           {kind === "tenant" ? (
             <ActionForm action={decideJoinRequest} fields={{ joinRequestId: id, kind, decision: "APPROVED" }}>
               <SubmitButton>{t("approve")}</SubmitButton>

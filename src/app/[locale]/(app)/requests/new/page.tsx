@@ -52,8 +52,8 @@ export default async function ReportPage({ searchParams }: PageProps<"/[locale]/
         <ChoiceField
           name="categoryId"
           legend={t("category")}
-          columns="grid-cols-2 sm:grid-cols-3"
-          choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} className="size-6 max-[24rem]:hidden" /> }))}
+          columns="@2xs:grid-cols-2 @min-[40rem]:grid-cols-3"
+          choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} className="size-6 @max-sm:hidden" /> }))}
         />
         <TextField name="title" label={t("name")} hint={t("nameHint")} maxLength={limits.requestTitle} />
         <TextArea name="description" label={t("description")} hint={t("descriptionHint")} rows={5} maxLength={limits.description} />

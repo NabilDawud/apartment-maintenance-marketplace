@@ -1,0 +1,72 @@
+import { beforeAll, describe, expect, test } from "vitest";
+import { layoutProblems } from "./layout";
+import { town, type Town } from "./town";
+import { visit } from "./visit";
+
+const pages: [who: keyof Town["people"] | null, path: string][] = [
+  [null, "/"],
+  [null, "/login"],
+  [null, "/register"],
+  [null, "/join/{code}"],
+  [null, "/nowhere"],
+  ["owner", "/dashboard"],
+  ["owner", "/properties"],
+  ["owner", "/properties/new"],
+  ["owner", "/properties/{olive}"],
+  ["owner", "/requests"],
+  ["owner", "/requests/{reported}"],
+  ["owner", "/requests/{offered}"],
+  ["owner", "/workers/{worker}"],
+  ["owner", "/account"],
+  ["landlord", "/dashboard"],
+  ["landlord", "/properties"],
+  ["landlord", "/requests/{planned}"],
+  ["tenant", "/dashboard"],
+  ["tenant", "/properties"],
+  ["tenant", "/requests/new"],
+  ["tenant", "/requests/{waiting}"],
+  ["tenant", "/workers"],
+  ["worker", "/dashboard"],
+  ["worker", "/tenders"],
+  ["worker", "/tenders/{invited}"],
+  ["worker", "/tenders/{tender}"],
+  ["worker", "/requests/{planned}"],
+  ["worker", "/profile"],
+  ["worker", "/notifications"],
+  ["admin", "/dashboard"],
+  ["admin", "/reviews"],
+  ["admin", "/requests/{finished}"],
+];
+
+describe.concurrent.for(["en", "ar"] as const)("%s, from small phones to laptops", (locale) => {
+  let place: Town;
+  beforeAll(async () => void (place = await town()));
+
+  test.for(pages)("%s %s: no broken words, and nothing touches or leaves its box", async ([who, path]) => {
+    const address = path.replace(/\{(\w+)\}/, (_, name: keyof Town["ids"]) => place.ids[name]);
+    const page = await visit(who && place.people[who], address, { locale });
+    expect((await layoutProblems(page)).join("\n")).toBe("");
+    await page.context().close();
+  });
+
+  test("the heading of the home page keeps its width beside three buildings", async () => {
+    const page = await visit(place.people.owner, "/dashboard", { locale, width: 1180 });
+    const lines = await page.locator("h1").evaluate((heading) => heading.clientHeight / Number.parseFloat(getComputedStyle(heading).lineHeight));
+    expect(Math.round(lines)).toBeLessThanOrEqual(2);
+    await page.context().close();
+  });
+});
+
+test("a new size applies at once for people who asked for less motion", async () => {
+  const page = await visit(null, "/login");
+  const moving = await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "200%";
+    let most = 0;
+    for (let frame = 0; frame < 6; frame++) {
+      await new Promise(requestAnimationFrame);
+      most = Math.max(most, document.getAnimations().length);
+    }
+    return most;
+  });
+  expect(moving).toBe(0);
+});

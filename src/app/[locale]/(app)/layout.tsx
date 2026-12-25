@@ -27,7 +27,7 @@ export default async function AppLayout({ children }: LayoutProps<"/[locale]">) 
           <SideMenu role={viewer.role} manyUnits={manyUnits} unread={unread} />
         </div>
         <div className="mt-6 border-t border-line pt-4">
-          <p className="truncate px-4 font-medium">
+          <p className="px-4 font-medium leading-snug">
             <bdi>{viewer.name}</bdi>
           </p>
           <p className="px-4 text-sm text-muted">{roles(viewer.role)}</p>

@@ -62,7 +62,7 @@ export default async function BuildingPage({ params }: PageProps<"/[locale]/prop
       ) : (
         <>
           <div className="dusk flex justify-center rounded-t-control border-b-8 border-wall-deep px-4 pt-8">
-            <Facade building={building} linkAll />
+            <Facade building={building} linkAll className="min-w-0" />
           </div>
           <Section title={t("unitsTitle")} className="mt-10!">
             <p className="mb-5 text-muted">{t("unitsText")}</p>
@@ -104,9 +104,11 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
   const [t, ui] = await Promise.all([getTranslations("properties"), getTranslations("ui")]);
   const name = { unit: isolate(unit.label) };
   return (
-    <li id={`unit-${unit.id}`} className="grid scroll-mt-24 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-5 gap-y-4 py-5 target:bg-white xl:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
-      <Plate>{unit.label}</Plate>
-      <div className="min-w-0">
+    <li id={`unit-${unit.id}`} className="grid scroll-mt-24 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-3 py-5 target:bg-white sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+      <span>
+        <Plate>{unit.label}</Plate>
+      </span>
+      <div className="min-w-0 max-sm:order-1 max-sm:col-span-full">
         <p className="font-medium">
           {t(unit.type)}
           {unit.floor && <span className="font-normal text-muted"> ({t("floorValue", { floor: isolate(unit.floor) })})</span>}
@@ -155,7 +157,7 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
         />
       </div>
       {!unit.otherOwner && (
-        <div className="col-start-2 col-end-4 xl:col-start-3 xl:col-end-4 xl:row-start-1">
+        <div className="max-sm:order-1 max-sm:col-span-full sm:col-start-2 sm:col-end-4 xl:col-start-3 xl:col-end-4 xl:row-start-1">
           <UnitCode code={unit.joinCode} unit={unit.label} />
         </div>
       )}

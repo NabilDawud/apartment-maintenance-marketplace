@@ -45,9 +45,11 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
     <Page
       back={{ href: "/requests", label: list(viewer.role === "WORKER" ? "jobs" : "title") }}
       title={
-        <span className="flex items-start gap-4">
+        <span className="flex flex-wrap items-start gap-4">
           <Plate>{request.unit.label}</Plate>
-          <span dir="auto">{request.title}</span>
+          <span dir="auto" className="min-w-0 flex-1 basis-28">
+            {request.title}
+          </span>
         </span>
       }
       intro={request.urgency === "URGENT" && isOpen(request.status) && <Urgent />}
