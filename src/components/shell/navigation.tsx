@@ -71,7 +71,7 @@ export function BottomMenu(menu: Menu) {
   return (
     <nav aria-label={t("label")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
       {itemsFor(menu).map(({ href, key, icon: Icon }) => (
-        <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-1 text-[min(0.8125rem,5.5vw)] font-medium leading-5 text-muted aria-[current=page]:text-plate max-[22rem]:text-[0.75rem]">
+        <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-1 text-[min(0.8125rem,4.5vw)] font-medium leading-5 text-muted aria-[current=page]:text-plate max-[22rem]:text-[min(0.75rem,4.5vw)]">
           <span className="grid h-7 w-12 place-items-center rounded-plate group-aria-[current=page]:bg-plate group-aria-[current=page]:text-white">
             <Icon aria-hidden className="size-5" />
           </span>

@@ -31,11 +31,11 @@ function Stars({ labels }: { labels: Labels }) {
   return (
     <fieldset aria-describedby={missing ? id : undefined}>
       <legend className="font-medium">{labels.rating}</legend>
-      <div className="-ms-1.5 flex">
+      <div className="-ms-1.5 grid max-w-55 grid-cols-5">
         {stars.map((star) => (
-          <label key={star} className="grid size-11 place-items-center rounded-control has-focus-visible:outline-3 has-focus-visible:outline-plate">
+          <label key={star} className="grid h-11 place-items-center rounded-control has-focus-visible:outline-3 has-focus-visible:outline-plate">
             <input type="radio" name="rating" value={star} aria-label={labels.stars[star - 1]} onChange={() => setChosen(star)} className="sr-only" />
-            <Star aria-hidden strokeWidth={1.5} className={`size-8 transition-colors ${star <= chosen ? "fill-ink" : "fill-transparent text-muted"}`} />
+            <Star aria-hidden strokeWidth={1.5} className={`h-auto w-full max-w-8 transition-colors ${star <= chosen ? "fill-ink" : "fill-transparent text-muted"}`} />
           </label>
         ))}
       </div>

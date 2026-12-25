@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, test } from "vitest";
+import ar from "@/messages/ar.json";
+import en from "@/messages/en.json";
 import { layoutProblems } from "./layout";
 import { town, type Town } from "./town";
 import { visit } from "./visit";
@@ -16,6 +18,7 @@ const pages: [who: keyof Town["people"] | null, path: string][] = [
   ["owner", "/requests"],
   ["owner", "/requests/{reported}"],
   ["owner", "/requests/{offered}"],
+  ["owner", "/requests/{unrated}"],
   ["owner", "/workers/{worker}"],
   ["owner", "/account"],
   ["landlord", "/dashboard"],
@@ -53,6 +56,14 @@ describe.concurrent.for(["en", "ar"] as const)("%s, from small phones to laptops
     const page = await visit(place.people.owner, "/dashboard", { locale, width: 1180 });
     const lines = await page.locator("h1").evaluate((heading) => heading.clientHeight / Number.parseFloat(getComputedStyle(heading).lineHeight));
     expect(Math.round(lines)).toBeLessThanOrEqual(2);
+    await page.context().close();
+  });
+
+  test.for(["owner", "tenant", "worker"] as const)("%s: the menu at the bottom of a phone keeps its words whole in large text", async (who) => {
+    const page = await visit(place.people[who], "/account", { locale });
+    await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+    const menu = Object.values((locale === "ar" ? ar : en).nav);
+    expect((await layoutProblems(page, [320, 360, 390])).filter((problem) => menu.some((label) => problem.includes(`broken in “${label}”`)))).toEqual([]);
     await page.context().close();
   });
 });

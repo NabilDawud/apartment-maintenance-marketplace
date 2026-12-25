@@ -71,7 +71,7 @@ export async function town() {
     await confirmWork(tenant, id);
     await closeRequest(owner, id);
     await rateWorker(tenant, id, 5 - index, "Came on time, explained everything and left the kitchen clean.");
-    await rateWorker(owner, id, 4, null);
+    if (index < 2) await rateWorker(owner, id, 4, null);
     finished.push(id);
   }
 
@@ -99,7 +99,7 @@ export async function town() {
   return {
     people: { admin, owner, landlord, tenant, worker },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, reported, offered, waiting, planned, finished: finished[0], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, reported, offered, waiting, planned, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
   };
 }
 
