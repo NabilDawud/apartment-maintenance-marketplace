@@ -6,11 +6,15 @@ export type FlowState = {
   status: RequestStatus;
   tender: OpenTender | null;
   completedAt: Date | null;
-  /** The tenant who reported it does not live there any more. */
-  tenancyEnded: boolean;
+  tenant: TenantState;
   /** The job of the worker who was chosen, if there is one. */
   job: { chosenAt: Date; plannedFor: Date | null; /** An administrator switched the account of this worker off. */ isGone: boolean } | null;
 };
+
+/** Whether a tenant can check the repair. gone: they moved out since. none: nobody lived there, or it is about shared parts. */
+export type TenantState = "here" | "gone" | "none";
+
+export const tenantStateOf = (tenancy: { endedAt: Date | null } | null): TenantState => (!tenancy ? "none" : tenancy.endedAt ? "gone" : "here");
 
 type OpenTender = {
   /** Offers that can be chosen now. */
@@ -40,6 +44,7 @@ export type Step =
   | "confirmWork"
   | "closeWithoutAnswer"
   | "tenantGone"
+  | "ownerChecks"
   | "closeRequest"
   | "closed"
   | "cancelled"
@@ -58,10 +63,10 @@ export function isStartLate({ status, job }: Pick<FlowState, "status" | "job">, 
   return job.plannedFor ? isDayPassed(job.plannedFor, now) : daysSince(job.chosenAt, now) >= START_DAYS;
 }
 
-/** The owner may close finished work when the tenant has not answered, or no longer lives there. */
+/** The owner may close finished work when the tenant has not answered, or when no tenant lives there. */
 export function canCloseWithoutAnswer(state: FlowState, now = new Date()) {
   if (state.status !== "AWAITING_TENANT_CONFIRMATION") return false;
-  if (state.tenancyEnded) return true;
+  if (state.tenant !== "here") return true;
   return state.completedAt !== null && daysSince(state.completedAt, now) >= ANSWER_DAYS;
 }
 
@@ -85,7 +90,7 @@ export function nextStep(state: FlowState, now = new Date()): { who: Turn; step:
     case "IN_PROGRESS":
       return state.job?.isGone ? { who: "manager", step: "workerGone" } : { who: "worker", step: "finishWork" };
     case "AWAITING_TENANT_CONFIRMATION":
-      if (state.tenancyEnded) return { who: "manager", step: "tenantGone" };
+      if (state.tenant !== "here") return { who: "manager", step: state.tenant === "gone" ? "tenantGone" : "ownerChecks" };
       return canCloseWithoutAnswer(state, now)
         ? { who: "manager", step: "closeWithoutAnswer" }
         : { who: "tenant", step: "confirmWork" };

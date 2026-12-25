@@ -1,6 +1,6 @@
 # صيانة | Apartment Maintenance Marketplace
 
-A tenant reports a problem, the owner compares offers from approved workers and chooses one, and the tenant confirms the repair. In Arabic and English.
+A tenant or an owner reports a problem, the owner compares offers from approved workers and chooses one, and the tenant confirms the repair. Where no tenant lives, the owner checks it. In Arabic and English.
 
 Built with Next.js 16, Better Auth, Prisma 6 and PostgreSQL.
 

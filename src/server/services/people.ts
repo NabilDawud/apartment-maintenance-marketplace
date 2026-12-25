@@ -2,7 +2,7 @@ import type { ProfileStatus } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
 import type { NotificationKey } from "@/domain/notifications";
 import { RUNNING } from "@/domain/request-flow";
-import { activeJob, assertRole, managersOf, sharedComments, type Tx, type Viewer } from "@/server/access";
+import { activeJob, assertRole, managersOf, sharedComments, withManagers, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, recordDecision } from "@/server/events";
 
@@ -12,9 +12,9 @@ const runningJobsOf = (workerId: string) => ({ status: { in: RUNNING }, workOrde
 async function tellOwners(tx: Tx, workerId: string, key: NotificationKey, decisionId: string) {
   const jobs = await tx.maintenanceRequest.findMany({
     where: runningJobsOf(workerId),
-    select: { id: true, title: true, unit: { select: { ownerId: true, building: { select: { ownerId: true, canManageUnitRequests: true } } } } },
+    select: { id: true, title: true, ...withManagers },
   });
-  for (const { id, title, unit } of jobs) await notify(tx, managersOf(unit), key, `${decisionId}:${id}`, { requestId: id, requestTitle: title });
+  for (const { id, title, ...managed } of jobs) await notify(tx, managersOf(managed), key, `${decisionId}:${id}`, { requestId: id, requestTitle: title });
 }
 
 /** A profile that an administrator can stop: it was sent at least once. */

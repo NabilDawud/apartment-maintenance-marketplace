@@ -13,7 +13,7 @@ import { StageStrip } from "@/components/requests/stage-strip";
 import { Page, Panel } from "@/components/shell/page";
 import { ActionDialog } from "@/components/ui/dialog";
 import { TextArea, type Choice } from "@/components/ui/fields";
-import { Plate, Rating, Urgent } from "@/components/ui/marks";
+import { PlacePlate, Rating, Urgent } from "@/components/ui/marks";
 import { upcomingDays } from "@/domain/dates";
 import { limits } from "@/domain/limits";
 import { isOpen } from "@/domain/request-flow";
@@ -52,7 +52,7 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
       back={{ href: "/requests", label: list(viewer.role === "WORKER" ? "jobs" : "title") }}
       title={
         <span className="flex flex-wrap items-start gap-4">
-          <Plate>{request.unit.label}</Plate>
+          <PlacePlate unit={request.unit} />
           <span dir="auto" className="min-w-0 flex-1 basis-28">
             {request.title}
           </span>
@@ -70,7 +70,7 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
           {can.rate && <Rate requestId={request.id} />}
           {round && (
             <div className="mt-7">
-              <Offers round={round} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asChoice(locale))} />
+              <Offers round={round} hasTenant={request.tenant !== "none"} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asChoice(locale))} />
             </div>
           )}
         </div>
@@ -174,7 +174,7 @@ async function Side({ request, viewer }: Awaited<ReturnType<typeof load>>) {
                 label={t("cancel")}
                 look="quietDanger"
                 title={t("cancelTitle")}
-                text={t(viewer.role === "TENANT" ? "cancelTextTENANT" : "cancelTextOWNER")}
+                text={t(viewer.role === "TENANT" ? "cancelTextTENANT" : request.tenant === "none" ? "cancelTextNoTenant" : "cancelTextOWNER")}
                 action={cancelRequest}
                 fields={{ requestId: request.id }}
                 submit={t("cancel")}

@@ -24,7 +24,7 @@ const report = (tenant: Viewer, tenancyId: string, categoryId: string, title = "
 describe("a problem that an earlier tenant reported", () => {
   test("the next tenant learns the unit and the trade, and nothing else", async () => {
     const { next, home, category, request } = await newTenant("chosen");
-    expect(await reportedBefore(next)).toEqual([{ tenancyId: home, categoryId: category.id }]);
+    expect(await reportedBefore(next)).toEqual([{ place: home, categoryId: category.id }]);
     expect(await requestDetails(next, request.id)).toBeNull();
   });
 
@@ -38,10 +38,10 @@ describe("a problem that an earlier tenant reported", () => {
     await joinUnit(owner, next, secondUnit);
     expect(await reportedBefore(next)).toEqual([]);
     await joinUnit(owner, next, unit);
-    const tenancyId = await tenancyOf(next, unit.id);
+    const place = await tenancyOf(next, unit.id);
     const found = await reportedBefore(next);
     expect(found).toHaveLength(2);
-    expect(found).toEqual(expect.arrayContaining([category, other].map(({ id }) => ({ tenancyId, categoryId: id }))));
+    expect(found).toEqual(expect.arrayContaining([category, other].map(({ id }) => ({ place, categoryId: id }))));
   });
 
   test("finished requests, own requests and those of people who still live there do not count", async () => {
@@ -57,9 +57,9 @@ describe("a problem that an earlier tenant reported", () => {
     expect(await reportedBefore(next)).toEqual([]);
   });
 
-  test("only tenants ask for it", async () => {
-    const { owner, plumber } = await repair();
-    for (const viewer of [owner, plumber]) await refused(reportedBefore(viewer), "NOT_ALLOWED");
+  test("only tenants and owners ask for it", async () => {
+    const { plumber } = await repair();
+    for (const viewer of [plumber, await person("SUPER_ADMIN")]) await refused(reportedBefore(viewer), "NOT_ALLOWED");
   });
 
   test("the tenant can report it again, and the owner sees both on the new request until workers are asked", async () => {

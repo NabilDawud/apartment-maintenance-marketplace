@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Roof } from "./roof";
+import { Door } from "./window";
 
 type Props = {
   columns: number;
@@ -7,6 +8,8 @@ type Props = {
   floors: ReactNode[][];
   /** Shops at street level, split around the door. */
   shops?: ReactNode[];
+  /** The front door, for the shared parts. Without one it is only drawn. */
+  door?: ReactNode;
   sign?: string;
   /** Low windows need a larger share of their height for the number. */
   small?: boolean;
@@ -15,7 +18,7 @@ type Props = {
 };
 
 /** The front of a building. Callers decide what each window is: a link, a button or just a window. */
-export function Building({ columns, floors, shops = [], sign, small, className = "" }: Props) {
+export function Building({ columns, floors, shops = [], door, sign, small, className = "" }: Props) {
   const middle = Math.ceil(shops.length / 2);
   const width = `calc(${Math.max(columns, 2)} * 4.6rem + 2rem)`;
   return (
@@ -32,7 +35,7 @@ export function Building({ columns, floors, shops = [], sign, small, className =
         )}
         <div className="flex items-end justify-center gap-3">
           <Street>{shops.slice(0, middle)}</Street>
-          <span aria-hidden className="block h-16 w-13 shrink-0 rounded-t-full bg-wall-deep" />
+          {door ?? <Door light="dark" />}
           <Street>{shops.slice(middle)}</Street>
         </div>
       </div>

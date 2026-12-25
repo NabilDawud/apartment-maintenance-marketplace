@@ -17,7 +17,7 @@ export async function startWork(viewer: Viewer, requestId: string) {
     await moveRequest(tx, requestId, ["ASSIGNED"], "IN_PROGRESS");
     await tx.workOrder.update({ where: { id: job.workOrder.id }, data: { startedAt: new Date() } });
     const event = await recordEvent(tx, viewer.id, requestId, "WORK_STARTED");
-    await notify(tx, [job.tenantId, ...job.managers], "workStarted", event.id, job.params);
+    await notify(tx, [...job.tenants, ...job.managers], "workStarted", event.id, job.params);
   });
 }
 
@@ -29,9 +29,10 @@ export async function finishWork(viewer: Viewer, requestId: string, notes: strin
     await moveRequest(tx, requestId, ["IN_PROGRESS"], "AWAITING_TENANT_CONFIRMATION");
     await tx.workOrder.update({ where: { id: job.workOrder.id }, data: { completedAt: new Date(), completionNotes: notes } });
     const event = await recordEvent(tx, viewer.id, requestId, "WORK_FINISHED", notes);
-    // When the tenant has moved out, the owner has to look, and needs to know.
-    await notify(tx, job.tenancy.endedAt ? job.managers : job.tenantId, "workCompletionReady", event.id, job.params);
-    return job.tenancy.endedAt ? ("owner" as const) : ("tenant" as const);
+    // When no tenant lives there, the owner has to look, and needs to know.
+    const checker = job.tenant === "here" ? ("tenant" as const) : ("owner" as const);
+    await notify(tx, checker === "tenant" ? job.tenants : job.managers, "workCompletionReady", event.id, job.params);
+    return checker;
   });
 }
 
@@ -46,15 +47,18 @@ export async function confirmWork(viewer: Viewer, requestId: string) {
   });
 }
 
-/** The tenant says the problem is still there. The job goes back to the same worker. */
+/** The problem is still there, says the tenant, or the owner when no tenant lives there. The job goes back to the same worker. */
 export async function sendBackWork(viewer: Viewer, requestId: string, reason: string) {
-  assertRole(viewer, "TENANT");
+  assertRole(viewer, "TENANT", "OWNER");
+  const isOwner = viewer.role === "OWNER";
   await db.$transaction(async (tx) => {
     const job = await jobFor(tx, viewer, requestId);
+    if (isOwner && job.tenant === "here") throw new DomainError("NOT_ALLOWED");
     await moveRequest(tx, requestId, ["AWAITING_TENANT_CONFIRMATION"], "IN_PROGRESS");
     await tx.workOrder.update({ where: { id: job.workOrder.id }, data: { completedAt: null } });
     const event = await recordEvent(tx, viewer.id, requestId, "WORK_SENT_BACK", reason);
-    await notify(tx, [job.workOrder.workerId, ...job.managers], "workSentBack", event.id, job.params);
+    const others = [job.workOrder.workerId, ...job.managers, ...job.tenants].filter((id) => id !== viewer.id);
+    await notify(tx, others, isOwner ? "workSentBackByOwner" : "workSentBack", event.id, job.params);
   });
 }
 
@@ -100,7 +104,7 @@ export async function takeBackJob(viewer: Viewer, requestId: string, reason: str
     const event = await recordEvent(tx, viewer.id, requestId, "JOB_TAKEN_BACK", reason);
     // The worker can't open the request any more, but the page of the offer says what happened.
     await notify(tx, job.workerId, "jobTakenBack", event.id, { tenderId: job.tenderId, requestTitle: job.title });
-    await notify(tx, [job.tenantId, ...job.managers.filter((id) => id !== viewer.id)], "workerReplaced", event.id, job.params);
+    await notify(tx, [...job.tenants, ...job.managers.filter((id) => id !== viewer.id)], "workerReplaced", event.id, job.params);
   });
 }
 
@@ -111,7 +115,7 @@ export async function giveBackJob(viewer: Viewer, requestId: string, reason: str
     const job = await endJob(tx, viewer, requestId, reason);
     const event = await recordEvent(tx, viewer.id, requestId, "JOB_GIVEN_BACK", reason);
     await notify(tx, job.managers, "jobGivenBack", event.id, job.params);
-    await notify(tx, job.tenantId, "workerReplaced", event.id, job.params);
+    await notify(tx, job.tenants, "workerReplaced", event.id, job.params);
     return job.tenderId;
   });
 }

@@ -3,7 +3,7 @@ import { RequestStatus } from "@prisma/client";
 import { canCloseWithoutAnswer, isOpen, nextStep, stageOf, stages, type FlowState } from "@/domain/request-flow";
 
 const now = new Date("2026-12-24T12:00:00Z");
-const state = (over: Partial<FlowState>): FlowState => ({ status: "SUBMITTED", tender: null, completedAt: null, tenancyEnded: false, job: null, ...over });
+const state = (over: Partial<FlowState>): FlowState => ({ status: "SUBMITTED", tender: null, completedAt: null, tenant: "here", job: null, ...over });
 const tender = (over: Partial<NonNullable<FlowState["tender"]>> = {}) => ({ offers: 0, lapsedOffers: 0, canAnswer: true, isPublic: false, deadline: null, ...over });
 
 describe("whose turn it is", () => {
@@ -29,7 +29,8 @@ describe("whose turn it is", () => {
     ["it is switched off after the work", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, job: { chosenAt: now, plannedFor: null, isGone: true } }), "tenant", "confirmWork"],
     ["the worker says it is finished", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now }), "tenant", "confirmWork"],
     ["the tenant has not answered for 3 days", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: new Date("2026-12-21T11:00:00Z") }), "manager", "closeWithoutAnswer"],
-    ["the tenant has moved out", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenancyEnded: true }), "manager", "tenantGone"],
+    ["the tenant has moved out", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenant: "gone" }), "manager", "tenantGone"],
+    ["nobody lives there", state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenant: "none" }), "manager", "ownerChecks"],
     ["the tenant confirmed", state({ status: "TENANT_CONFIRMED" }), "manager", "closeRequest"],
     ["it is closed", state({ status: "CLOSED" }), "nobody", "closed"],
     ["it was cancelled", state({ status: "CANCELLED" }), "nobody", "cancelled"],
@@ -48,6 +49,9 @@ describe("whose turn it is", () => {
     const waiting = state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: new Date("2026-12-21T12:00:01Z") });
     expect(canCloseWithoutAnswer(waiting, now)).toBe(false);
     expect(canCloseWithoutAnswer({ ...waiting, completedAt: new Date("2026-12-21T12:00:00Z") }, now)).toBe(true);
-    expect(canCloseWithoutAnswer(state({ status: "IN_PROGRESS", tenancyEnded: true }), now)).toBe(false);
+    for (const tenant of ["gone", "none"] as const) {
+      expect(canCloseWithoutAnswer(state({ status: "IN_PROGRESS", tenant }), now)).toBe(false);
+      expect(canCloseWithoutAnswer(state({ status: "AWAITING_TENANT_CONFIRMATION", completedAt: now, tenant }), now)).toBe(true);
+    }
   });
 });

@@ -83,7 +83,7 @@ describe("leaving a unit", () => {
     const report = () => createRequest(tenant, { tenancyId: tenancy.id, categoryId: category.id, title: "Leak", description: "Leak", urgency: "NORMAL" });
     await refused(endTenancy(await person("OWNER"), tenancy.id), "NOT_FOUND");
     await endTenancy(owner, tenancy.id);
-    await refused(report(), "INVALID_CHOICE", "tenancyId");
+    await refused(report(), "INVALID_CHOICE", "place");
     await refused(endTenancy(owner, tenancy.id), "ALREADY_DECIDED");
     expect(await told(tenant)).toContain("tenancyEnded");
     await joinUnit(owner, tenant, unit);

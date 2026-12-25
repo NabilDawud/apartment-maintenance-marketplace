@@ -50,7 +50,8 @@ async function ratingsOf(workerId: string) {
     db.ownerFeedback.findMany({ ...query, select: { ...fields, owner: { select: { id: true, name: true } } } }),
   ]);
   return [
-    ...tenants.map(({ workOrder, ...rating }) => ({ ...rating, by: "tenant" as const, author: workOrder.request.tenant })),
+    // A tenant can only rate the work on a request of their own, so the request has a tenant.
+    ...tenants.map(({ workOrder, ...rating }) => ({ ...rating, by: "tenant" as const, author: workOrder.request.tenant! })),
     ...owners.map(({ owner, ...rating }) => ({ ...rating, by: "owner" as const, author: owner })),
   ]
     .map(({ hiddenAt, ...rating }) => ({ ...rating, isHidden: hiddenAt !== null }))

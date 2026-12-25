@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { db } from "@/server/db";
-import { buildingDetails, ownerBuildings, tenantBuildings, tenantUnits, unitToFilter, type FacadeBuilding } from "@/server/queries/properties";
+import { buildingDetails, ownerBuildings, tenantBuildings, tenantUnits, placeToFilter, type FacadeBuilding } from "@/server/queries/properties";
 import { openRequests } from "@/server/queries/requests";
 import { askToJoin, decideMembership, decideOwnership, endTenancy } from "@/server/services/memberships";
 import { createBuilding } from "@/server/services/properties";
@@ -65,10 +65,11 @@ describe("the tenant's drawing", () => {
     await createRequest(tenant, { tenancyId: tenancy.id, categoryId: category.id, title: "Door", description: "It squeaks", urgency: "NORMAL" });
     const [building] = tenantBuildings(await tenantUnits(tenant), await openRequests(tenant));
     expect(building.units[0].href).toBe(`/requests?unit=${unit.id}`);
-    expect(await unitToFilter(tenant, unit.id)).toMatchObject({ id: unit.id, label: "1" });
-    expect(await unitToFilter(owner, secondUnit.id)).toMatchObject({ label: "2" });
-    expect(await unitToFilter(tenant, secondUnit.id)).toBeNull();
-    expect(await unitToFilter(await person("TENANT"), unit.id)).toBeNull();
+    expect(await placeToFilter(tenant, { unit: unit.id })).toMatchObject({ place: { unitId: unit.id }, unit: { label: "1" }, building: { name: "Olive Tower" } });
+    expect(await placeToFilter(owner, { unit: secondUnit.id })).toMatchObject({ unit: { label: "2" } });
+    expect(await placeToFilter(tenant, { unit: secondUnit.id })).toBeNull();
+    expect(await placeToFilter(await person("TENANT"), { unit: unit.id })).toBeNull();
+    expect(await placeToFilter(tenant, {})).toBeNull();
   });
 
   test("keeps a unit the tenant has left while a request is open there", async () => {

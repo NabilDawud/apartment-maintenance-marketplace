@@ -26,7 +26,7 @@ test("a tenant reads what happens to open requests, leaves, and the owner checks
   await owning.getByText(en.events.TENANT_MOVED_OUT, { exact: true }).waitFor();
   expect(await owning.getByText(en.steps.mine.closeWithoutAnswer).count()).toBe(0);
   await owning.getByRole("button", { name: en.request.close }).click();
-  await owning.getByText(en.success.requestClosed).waitFor();
+  await owning.getByRole("status").getByText(en.success.requestClosed).waitFor();
   expect((await db.maintenanceRequest.findUniqueOrThrow({ where: { id: request.id } })).status).toBe("CLOSED");
 });
 
@@ -80,12 +80,12 @@ test("the next tenant reads that the problem may be known already, and the owner
   for (const place of [unit, secondUnit]) await joinUnit(owner, next, place);
 
   const reporting = await visit(next, `/requests/new?unit=${secondUnit.id}`);
-  const note = reporting.getByRole("status").filter({ hasText: "An earlier tenant" });
+  const note = reporting.getByRole("status").filter({ hasText: "already reported" });
   const choose = (label: string) => reporting.getByRole("radio", { name: sentence(label) }).check();
   await reporting.locator(`input[value="${category.id}"]`).check();
   expect(await note.count()).toBe(0);
   await choose("Olive Tower, unit 1");
-  await note.getByText("Plumbing: An earlier tenant").waitFor();
+  await note.getByText("Plumbing: a problem in this unit was already reported").waitFor();
   expect(await reporting.locator("main").innerText()).not.toContain(request.title);
   expect(await reporting.content()).not.toContain(request.title);
   await choose("Olive Tower, unit 2");

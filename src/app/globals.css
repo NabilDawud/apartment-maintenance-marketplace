@@ -243,9 +243,35 @@
     color: var(--color-ink);
   }
 
+  a.door:focus-visible,
   a.window:focus-visible,
   button.window:focus-visible {
     outline-offset: 3px;
+  }
+
+  /* The front door, for the shared parts. Lit like a window: the light comes through the panes above the leaves. */
+  .door {
+    display: block;
+    flex: none;
+    width: 3.25rem;
+    height: 4rem;
+    border-radius: 999px 999px 0 0;
+    background: var(--color-wall-deep);
+  }
+
+  .door:not([data-light="dark"]) {
+    background:
+      linear-gradient(var(--color-wall-deep), var(--color-wall-deep)) 50% 100% / 2px 62% no-repeat,
+      linear-gradient(var(--color-wall-deep), var(--color-wall-deep)) 0 38% / 100% 2px no-repeat,
+      var(--color-lamp);
+  }
+
+  .door[data-light="lit"] {
+    box-shadow: 0 0 30px 3px color-mix(in srgb, var(--color-lamp) 50%, transparent);
+  }
+
+  .door[data-light="busy"] {
+    background-color: var(--color-pale);
   }
 
   /* The same window as a small mark in lists. */

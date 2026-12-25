@@ -2,10 +2,10 @@ import { useTranslations } from "next-intl";
 import { arrangeUnits, SCATTERED, surroundUnits } from "@/domain/facade";
 import type { FacadeBuilding, FacadeUnit } from "@/server/queries/properties";
 import { Building } from "./building";
-import { Window } from "./window";
+import { Door, Window } from "./window";
 
 type Props = {
-  building: Pick<FacadeBuilding, "name" | "units">;
+  building: Pick<FacadeBuilding, "name" | "units" | "shared">;
   className?: string;
   /** Only some of the units are known. The other windows have no name. */
   partial?: boolean;
@@ -23,6 +23,14 @@ export function Facade({ building, className, partial, linkAll }: Props) {
   const units = useTranslations("requests");
   const { columns, floors, shops } = partial ? surroundUnits(building.units) : arrangeUnits(building.units);
   const tall = floors.length > TALL;
+  const { shared } = building;
+  const door = shared && (
+    <Door
+      light={shared.light}
+      href={shared.light === "dark" && !linkAll ? undefined : shared.href}
+      title={shared.light === "dark" ? (linkAll ? units("shared") : undefined) : t(shared.light === "lit" ? "doorLit" : "doorBusy", { building: building.name })}
+    />
+  );
   const named = (unit: FacadeUnit) => (
     <Window
       key={unit.id}
@@ -41,6 +49,7 @@ export function Facade({ building, className, partial, linkAll }: Props) {
         columns={columns}
         floors={floors.map((floor) => floor.map(window))}
         shops={shops.map(shop)}
+        door={door ?? undefined}
         sign={building.name}
         small
         className={tall ? "[--window:1.75rem]" : partial ? DRAWN : "[--window:2.9rem]"}

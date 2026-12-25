@@ -1,6 +1,6 @@
 import { assertUpcoming } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { assertRole, managedUnits, managersOf, openTendersFor, type Tx, type Viewer } from "@/server/access";
+import { assertRole, managersOf, openTendersFor, visibleRequests, withManagers, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify } from "@/server/events";
 
@@ -18,7 +18,7 @@ const forWorker = {
     select: {
       id: true,
       title: true,
-      unit: { select: { ownerId: true, building: { select: { ownerId: true, canManageUnitRequests: true } } } },
+      ...withManagers,
     },
   },
 } as const;
@@ -28,7 +28,7 @@ async function answerableTender(tx: Tx, viewer: Viewer, tenderId: string) {
   assertRole(viewer, "WORKER");
   await tx.$queryRaw`SELECT 1 FROM "Procurement" WHERE "id" = ${tenderId} FOR SHARE`;
   const tender = await tx.procurement.findFirst({ where: { AND: [{ id: tenderId }, openTendersFor(viewer.id)] }, include: forWorker });
-  if (tender) return { ...tender, managers: managersOf(tender.request.unit) };
+  if (tender) return { ...tender, managers: managersOf(tender.request) };
   const known = await tx.procurement.count({
     where: { id: tenderId, OR: [{ invitations: { some: { workerId: viewer.id } } }, { offers: { some: { workerId: viewer.id } } }] },
   });
@@ -111,15 +111,15 @@ export async function sendOfferMessage(viewer: Viewer, offerId: string, message:
   assertRole(viewer, "OWNER", "WORKER");
   await db.$transaction(async (tx) => {
     const offer = await tx.offer.findFirst({
-      where: { id: offerId, ...(viewer.role === "WORKER" ? { workerId: viewer.id } : { procurement: { request: { unit: managedUnits(viewer.id) } } }) },
+      where: { id: offerId, ...(viewer.role === "WORKER" ? { workerId: viewer.id } : { procurement: { request: visibleRequests(viewer) } }) },
       include: { procurement: { include: forWorker } },
     });
     if (!offer) throw new DomainError("NOT_FOUND");
     if (offer.state !== "SUBMITTED" || offer.procurement.state !== "OPEN") throw new DomainError("TENDER_CLOSED");
-    const { id: requestId, title: requestTitle, unit } = offer.procurement.request;
+    const { id: requestId, title: requestTitle, ...managed } = offer.procurement.request;
     const sent = await tx.offerMessage.create({ data: { offerId, authorId: viewer.id, message } });
     if (viewer.role === "WORKER") {
-      await notify(tx, managersOf(unit), "offerMessageReceived", sent.id, { requestId, requestTitle, actorName: viewer.name });
+      await notify(tx, managersOf(managed), "offerMessageReceived", sent.id, { requestId, requestTitle, actorName: viewer.name });
     } else {
       // Workers learn names once they are chosen.
       await notify(tx, offer.workerId, "offerMessageReceived", sent.id, { tenderId: offer.procurementId, requestTitle });

@@ -8,6 +8,7 @@ import { BuildingFields, UnitTypeAndFloor } from "@/components/properties/buildi
 import { Tenancies } from "@/components/properties/tenancies";
 import { UnitCode } from "@/components/properties/unit-code";
 import { Empty, Page, Section } from "@/components/shell/page";
+import { ButtonLink } from "@/components/ui/button";
 import { ActionDialog } from "@/components/ui/dialog";
 import { TextArea, TextField } from "@/components/ui/fields";
 import { Light, Plate } from "@/components/ui/marks";
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/properti
 
 export default async function BuildingPage({ params }: PageProps<"/[locale]/properties/[id]">) {
   const building = await load((await params).id);
-  const [t, ui] = await Promise.all([getTranslations("properties"), getTranslations("ui")]);
+  const [t, ui, requests] = await Promise.all([getTranslations("properties"), getTranslations("ui"), getTranslations("requests")]);
   const add = (look: "primary" | "secondary") => (
     <ActionDialog label={t("addUnits")} look={look} title={t("addUnits")} action={addUnits} fields={{ buildingId: building.id }} submit={t("addUnits")}>
       <TextArea name="labels" label={t("labels")} hint={t("labelsHint")} rows={2} maxLength={2000} />
@@ -61,7 +62,7 @@ export default async function BuildingPage({ params }: PageProps<"/[locale]/prop
         <Empty action={add("primary")}>{t("units", { count: 0 })}</Empty>
       ) : (
         <>
-          <div className="dusk flex justify-center rounded-t-control border-b-8 border-wall-deep px-4 pt-8">
+          <div className="dusk flex justify-center overflow-hidden rounded-t-control border-b-8 border-wall-deep px-4 pt-8">
             <Facade building={building} linkAll className="min-w-0" />
           </div>
           <Section title={t("unitsTitle")} className="mt-10!">
@@ -74,6 +75,19 @@ export default async function BuildingPage({ params }: PageProps<"/[locale]/prop
           </Section>
         </>
       )}
+      <Section
+        id="shared"
+        title={requests("shared")}
+        className="mt-12! scroll-mt-24"
+        actions={
+          <ButtonLink href={{ pathname: "/requests/new", query: { building: building.id } }} look="secondary">
+            {requests("report")}
+          </ButtonLink>
+        }
+      >
+        <p className="text-muted">{t("sharedText")}</p>
+        {building.shared.count > 0 && <RequestsLink {...building.shared}>{t("openRequests", { count: building.shared.count })}</RequestsLink>}
+      </Section>
       <div className="mt-10">
         <ActionDialog
           className="-ms-2"
@@ -91,7 +105,7 @@ export default async function BuildingPage({ params }: PageProps<"/[locale]/prop
   );
 }
 
-function UnitLink({ href, light, children }: { href: string; light: LightState; children: string }) {
+function RequestsLink({ href, light, children }: { href: string; light: LightState; children: string }) {
   return (
     <Link href={href} className="inline-flex min-h-11 items-center gap-2.5 font-medium underline decoration-plate/40 underline-offset-4 hover:decoration-plate">
       <Light state={light} />
@@ -116,8 +130,8 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
         {unit.otherOwner ? <p className="text-muted">{t("otherOwner", { name: isolate(unit.otherOwner) })}</p> : <Tenancies unit={unit.label} tenancies={unit.tenancies} />}
         {(unit.isAsked || unit.requests.count > 0) && (
           <div className="flex flex-wrap gap-x-6">
-            {unit.isAsked && <UnitLink href="/properties#asking" light="lit">{t("asking")}</UnitLink>}
-            {unit.requests.count > 0 && <UnitLink {...unit.requests}>{t("openRequests", { count: unit.requests.count })}</UnitLink>}
+            {unit.isAsked && <RequestsLink href="/properties#asking" light="lit">{t("asking")}</RequestsLink>}
+            {unit.requests.count > 0 && <RequestsLink {...unit.requests}>{t("openRequests", { count: unit.requests.count })}</RequestsLink>}
           </div>
         )}
       </div>

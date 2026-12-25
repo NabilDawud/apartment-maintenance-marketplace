@@ -10,10 +10,27 @@ The code for these rules is in `src/server/access.ts` (who sees what) and `src/d
 | Offers | Workers, then the owner | Send offers; the owner compares and chooses |
 | Worker chosen | Worker | Starts the work, or gives the job back with a reason |
 | Work | Worker | Reports that it is finished |
-| Check | Tenant | Confirms the repair, or sends it back with a reason. When the tenant has moved out, the owner checks it |
+| Check | Tenant | Confirms the repair, or sends it back with a reason. When no tenant lives there, the owner checks it |
 | Closed | Owner | Closes the request |
 
-The owner can close a request without the tenant's answer after 3 days, or at once if the tenant has moved out (see "Moving out"). The tenant can cancel until a worker is chosen, and the owner until the work is finished, with a reason.
+The owner can close a request without the tenant's answer after 3 days, or at once if no tenant lives there. The tenant can cancel what they reported until a worker is chosen, and the owner every request until the work is finished, with a reason.
+
+## Who reports what
+
+| | Tenant | Owner |
+| --- | --- | --- |
+| A unit | Those they rent | Those whose requests they handle: their own, and all units of their building when “I handle requests for all units” is on |
+| Shared parts: stairs, roof, lift | No | Only the owner of the building |
+
+- When a tenant lives in the unit, a report of the owner is also the tenant's request: they get a notification, see it, write comments and check the repair. When there are several tenants, it is the one who came first. The tenant can't cancel it.
+- Without a tenant, the owner checks the repair: they close the request, or send the work back with a reason. The same goes for shared parts, for a tenant whose account was switched off before the report, and after the tenant has moved out.
+- A request without a tenant stays that way when somebody moves in later.
+- An owner cancels what an owner reported. Only the report of a tenant can be rejected.
+- The shared parts belong to the owner of the building alone. Owners of single units don't see those requests.
+- When two people handle the requests of a unit, the other one is told about a report.
+- Workers see these requests like all others: the problem and the area first, the address and the owner's name after they are chosen.
+- Before a worker is chosen, only the owner reads the comments of a request without a tenant. After that the worker reads the new ones.
+- The form says when a request for the same place and trade is still open. It can always be sent.
 
 ## When a worker does not come
 
@@ -75,14 +92,14 @@ When the owner of the building gives a unit to another owner, the previous owner
 - The tenant leaves the unit, or the owner of the unit ends the tenancy. The question before that names the requests that are still open and says what happens to them.
 - From then on the tenant can no longer report problems for the unit. They still see their old requests, can write comments, and can ask to join again.
 - Open requests stay open. Each one says since when the tenant is gone, for everyone who sees it, and its history has a line about it.
-- When the work is finished, the owner is asked to check it, not the tenant. The owner can close the request at once. The tenant can still confirm the repair or send it back.
-- The next tenant of the unit cannot see these requests. When they report a problem in the same trade, the page says that an earlier tenant already reported one, and names the trade only. They can always send the report.
-- Until workers are asked for offers, the owner sees on a request which others are open for the same unit and trade, and can reject one that is there twice.
+- When the work is finished, the owner is asked to check it, not the tenant. The owner can close the request at once, or send the work back. The tenant can still confirm the repair or send it back too.
+- The next tenant of the unit cannot see these requests. When they report a problem in the same trade, the page says that one was already reported, and names the trade only. It says the same about reports of the owner from before they came. They can always send the report.
+- Until workers are asked for offers, the owner sees on a request which others are open for the same place and trade, and can reject or cancel one that is there twice.
 - A tenant who comes back gets their open requests back, and answers them as before. Finished requests stay with the earlier tenancy.
 
 ## Archiving
 
-- A unit with a tenant or an open request cannot be archived. The same goes for a building with such a unit, or with units that belong to someone else.
+- A unit with a tenant or an open request cannot be archived. The same goes for a building with such a unit, with an open request for its shared parts, or with units that belong to someone else.
 - Archiving deletes nothing: finished requests stay readable. People still waiting to join get an answer.
 - Adding a unit with the name of an archived one brings the archived unit back, with a new code.
 

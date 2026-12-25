@@ -11,12 +11,13 @@ import { ActionForm, SubmitButton } from "../ui/action-form";
 import { CheckField, TextArea } from "../ui/fields";
 
 /** Everything that happened, oldest first: steps and comments in one line of time. */
-export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" | "can"> }) {
+export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" | "can" | "tenant" | "work"> }) {
   const t = useTranslations("request");
   const events = useTranslations("events");
   const people = useTranslations("people");
   const ui = useTranslations("ui");
   const locale = useLocale();
+  const readers = request.tenant === "none" ? (request.work ? "commentReadersOwnerJob" : "commentReadersOwner") : request.work ? "commentReadersJob" : "commentReaders";
   const byline = ({ author, at }: FeedItem) => {
     const date = formatDateTime(at, locale);
     return author === null ? date : ui("byline", { name: isolate(author), date });
@@ -70,9 +71,9 @@ export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" 
         ))}
       </ol>
       {request.can.comment && (
-        // Without the choice, the form sends what its hint says: a worker may be chosen while someone is writing.
-        <ActionForm action={addComment} fields={{ requestId: request.id, ...(request.can.choosePrivacy ? {} : { private: "on" }) }} className="mt-6 grid max-w-prose gap-3">
-          <TextArea name="text" label={t("comment")} hint={t(request.can.choosePrivacy || request.can.start || request.can.finish ? "commentReadersJob" : "commentReaders")} rows={3} maxLength={limits.comment} />
+        // Until a worker is chosen, the form sends what its hint says: one may be chosen while someone is writing.
+        <ActionForm action={addComment} fields={{ requestId: request.id, ...(request.work ? {} : { private: "on" }) }} className="mt-6 grid max-w-prose gap-3">
+          <TextArea name="text" label={t("comment")} hint={t(readers)} rows={3} maxLength={limits.comment} />
           {request.can.choosePrivacy && <CheckField name="private" label={t("commentPrivate")} hint={t("commentPrivateHint")} />}
           <SubmitButton look="secondary" className="justify-self-start">
             {t("commentAction")}

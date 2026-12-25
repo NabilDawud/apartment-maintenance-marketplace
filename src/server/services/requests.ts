@@ -1,12 +1,16 @@
 import type { CommentAudience, Prisma, RequestStatus, Urgency } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
-import { canCloseWithoutAnswer } from "@/domain/request-flow";
-import { activeJob, assertRole, managersOf, visibleRequests, type Tx, type Viewer } from "@/server/access";
+import type { Place } from "@/domain/places";
+import { canCloseWithoutAnswer, tenantStateOf } from "@/domain/request-flow";
+import { activeJob, assertRole, managedUnits, managersOf, visibleRequests, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 
+const buildingFields = { name: true, address: true, area: true, ownerId: true, canManageUnitRequests: true } as const;
+
 const withPeople = {
-  unit: { include: { building: { select: { name: true, address: true, area: true, ownerId: true, canManageUnitRequests: true } } } },
+  unit: { select: { label: true, ownerId: true, building: { select: buildingFields } } },
+  building: { select: buildingFields },
   tenancy: { select: { endedAt: true } },
   workOrders: { where: activeJob, select: { id: true, workerId: true, completedAt: true } },
 } satisfies Prisma.MaintenanceRequestInclude;
@@ -14,8 +18,18 @@ const withPeople = {
 /** Loads a request the person may open. Anything else does not exist for them. */
 export async function requestFor(tx: Tx, viewer: Viewer, requestId: string) {
   const request = await tx.maintenanceRequest.findFirst({ where: { AND: [{ id: requestId }, visibleRequests(viewer)] }, include: withPeople });
-  if (!request) throw new DomainError("NOT_FOUND");
-  return { ...request, managers: managersOf(request.unit), workOrder: request.workOrders[0] ?? null };
+  // A request always has one of the two places.
+  const building = request?.unit?.building ?? request?.building;
+  if (!request || !building) throw new DomainError("NOT_FOUND");
+  return {
+    ...request,
+    building,
+    managers: managersOf(request),
+    /** The tenant who has to know what happens. Nobody when no tenant is part of the request. */
+    tenants: request.tenantId ? [request.tenantId] : [],
+    tenant: tenantStateOf(request.tenancy),
+    workOrder: request.workOrders[0] ?? null,
+  };
 }
 
 /** Moves a request on, but only from the status the caller expects. */
@@ -27,26 +41,65 @@ export async function moveRequest(tx: Tx, requestId: string, from: RequestStatus
   if (!count) throw new DomainError("REQUEST_CHANGED");
 }
 
-export async function createRequest(
-  viewer: Viewer,
-  input: { tenancyId: string; categoryId: string; title: string; description: string; urgency: Urgency },
-) {
+type Problem = { categoryId: string; title: string; description: string; urgency: Urgency };
+
+async function assertCategory(tx: Tx, categoryId: string) {
+  if (!(await tx.serviceCategory.count({ where: { id: categoryId, isActive: true } }))) throw new DomainError("INVALID_CHOICE", "categoryId");
+}
+
+/** A tenant reports a problem in a unit they rent. */
+export async function createRequest(viewer: Viewer, input: Problem & { tenancyId: string }) {
   assertRole(viewer, "TENANT");
   return db.$transaction(async (tx) => {
     const tenancy = await tx.tenancy.findFirst({
       where: { id: input.tenancyId, tenantId: viewer.id, endedAt: null },
       include: { unit: { include: { building: true } } },
     });
-    if (!tenancy) throw new DomainError("INVALID_CHOICE", "tenancyId");
-    if (!(await tx.serviceCategory.count({ where: { id: input.categoryId, isActive: true } }))) throw new DomainError("INVALID_CHOICE", "categoryId");
+    if (!tenancy) throw new DomainError("INVALID_CHOICE", "place");
+    await assertCategory(tx, input.categoryId);
     const request = await tx.maintenanceRequest.create({
       data: { ...input, unitId: tenancy.unitId, tenantId: viewer.id, createdById: viewer.id },
     });
-    await notify(tx, managersOf(tenancy.unit), "maintenanceRequestCreated", request.id, {
+    await notify(tx, managersOf({ unit: tenancy.unit, building: null }), "maintenanceRequestCreated", request.id, {
       requestId: request.id,
       requestTitle: request.title,
       actorName: viewer.name,
       unitLabel: tenancy.unit.label,
+    });
+    return request;
+  });
+}
+
+/**
+ * An owner reports a problem: in a unit whose requests they handle, or in the shared parts of their building.
+ * A tenant who lives in the unit becomes part of the request and checks the repair. When there are several, the one who came first.
+ */
+export async function reportAsOwner(viewer: Viewer, { place, ...problem }: Problem & { place: Place }) {
+  assertRole(viewer, "OWNER");
+  return db.$transaction(async (tx) => {
+    const unit =
+      "unitId" in place
+        ? await tx.unit.findFirst({
+            where: { AND: [{ id: place.unitId, archivedAt: null }, managedUnits(viewer.id)] },
+            include: {
+              building: { select: buildingFields },
+              tenancies: { where: { endedAt: null, tenant: { isActive: true } }, orderBy: { startedAt: "asc" }, take: 1, select: { id: true, tenantId: true } },
+            },
+          })
+        : null;
+    const building = "buildingId" in place ? await tx.building.findFirst({ where: { id: place.buildingId, ownerId: viewer.id, archivedAt: null }, select: { id: true, ownerId: true } }) : null;
+    if (!unit && !building) throw new DomainError("INVALID_CHOICE", "place");
+    await assertCategory(tx, problem.categoryId);
+    const [tenancy] = unit?.tenancies ?? [];
+    const request = await tx.maintenanceRequest.create({
+      data: { ...problem, unitId: unit?.id, buildingId: building?.id, tenancyId: tenancy?.id, tenantId: tenancy?.tenantId, createdById: viewer.id },
+    });
+    const others = managersOf({ unit, building }).filter((id) => id !== viewer.id);
+    await notify(tx, [...(tenancy ? [tenancy.tenantId] : []), ...others], "ownerReportedProblem", request.id, {
+      requestId: request.id,
+      requestTitle: request.title,
+      actorName: viewer.name,
+      unitLabel: unit?.label,
     });
     return request;
   });
@@ -66,7 +119,7 @@ export async function closeOpenTender(tx: Tx, requestId: string, state: "CANCELL
 }
 
 /**
- * The tenant can cancel until a worker is chosen, the owner until the work is finished.
+ * The tenant can cancel what they reported until a worker is chosen, the owner every request until the work is finished.
  * The owner has to give a reason, because the tenant and the worker are waiting for the repair.
  */
 export async function cancelRequest(viewer: Viewer, requestId: string, reason: string | null) {
@@ -74,24 +127,27 @@ export async function cancelRequest(viewer: Viewer, requestId: string, reason: s
   await db.$transaction(async (tx) => {
     const request = await requestFor(tx, viewer, requestId);
     const isOwner = viewer.role === "OWNER";
+    if (!isOwner && request.createdById !== viewer.id) throw new DomainError("NOT_ALLOWED");
     if (isOwner && !reason) throw new DomainError("REASON_REQUIRED", "reason");
     await moveRequest(tx, requestId, isOwner ? ["SUBMITTED", "PROCUREMENT", "ASSIGNED", "IN_PROGRESS"] : ["SUBMITTED", "PROCUREMENT"], "CANCELLED");
     const tender = await closeOpenTender(tx, requestId, "CANCELLED");
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_CANCELLED", reason);
     const params = { requestId, requestTitle: request.title };
     if (tender) await notify(tx, tender.workerIds, "tenderClosed", tender.id, { tenderId: tender.id, requestTitle: request.title });
-    const others = [request.tenantId, ...request.managers, ...(request.workOrder ? [request.workOrder.workerId] : [])].filter((id) => id !== viewer.id);
+    const others = [...request.tenants, ...request.managers, ...(request.workOrder ? [request.workOrder.workerId] : [])].filter((id) => id !== viewer.id);
     await notify(tx, others, "requestCancelled", event.id, params);
   });
 }
 
+/** The owner answers a tenant that this is not going to be repaired. What an owner reported can only be cancelled. */
 export async function rejectRequest(viewer: Viewer, requestId: string, reason: string) {
   assertRole(viewer, "OWNER");
   await db.$transaction(async (tx) => {
     const request = await requestFor(tx, viewer, requestId);
+    if (request.createdById !== request.tenantId) throw new DomainError("NOT_ALLOWED");
     await moveRequest(tx, requestId, ["SUBMITTED"], "REJECTED");
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_REJECTED", reason);
-    await notify(tx, request.tenantId, "requestRejected", event.id, { requestId, requestTitle: request.title });
+    await notify(tx, request.tenants, "requestRejected", event.id, { requestId, requestTitle: request.title });
   });
 }
 
@@ -104,7 +160,7 @@ export async function closeRequest(viewer: Viewer, requestId: string) {
         status: request.status,
         tender: null,
         completedAt: request.workOrder?.completedAt ?? request.updatedAt,
-        tenancyEnded: request.tenancy.endedAt !== null,
+        tenant: request.tenant,
         job: null,
       };
       if (!canCloseWithoutAnswer(state)) throw new DomainError("TOO_EARLY");
@@ -112,7 +168,7 @@ export async function closeRequest(viewer: Viewer, requestId: string) {
     await moveRequest(tx, requestId, [request.status === "AWAITING_TENANT_CONFIRMATION" ? request.status : "TENANT_CONFIRMED"], "CLOSED");
     await tx.workOrder.updateMany({ where: { requestId, ...activeJob }, data: { closedAt: new Date() } });
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_CLOSED");
-    const people = [request.tenantId, ...(request.workOrder ? [request.workOrder.workerId] : [])];
+    const people = [...request.tenants, ...(request.workOrder ? [request.workOrder.workerId] : [])];
     await notify(tx, people, "requestClosed", event.id, { requestId, requestTitle: request.title });
   });
 }
@@ -125,7 +181,7 @@ export async function addComment(viewer: Viewer, requestId: string, text: string
     if (viewer.role === "WORKER" && wanted !== "JOB_PARTICIPANTS") throw new DomainError("NOT_ALLOWED");
     const audience = request.workOrder ? wanted : "TENANT_OWNER";
     const comment = await tx.comment.create({ data: { requestId, authorId: viewer.id, text, audience } });
-    const readers = [request.tenantId, ...request.managers, ...(audience === "JOB_PARTICIPANTS" && request.workOrder ? [request.workOrder.workerId] : [])];
+    const readers = [...request.tenants, ...request.managers, ...(audience === "JOB_PARTICIPANTS" && request.workOrder ? [request.workOrder.workerId] : [])];
     await notify(tx, readers.filter((id) => id !== viewer.id), "commentAdded", comment.id, {
       requestId,
       requestTitle: request.title,

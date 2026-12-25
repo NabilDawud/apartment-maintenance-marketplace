@@ -1,6 +1,7 @@
 /** Every notification, by the key of its text in src/messages (checked by a test). */
 export const notificationKeys = [
   "maintenanceRequestCreated",
+  "ownerReportedProblem",
   "requestCancelled",
   "requestRejected",
   "requestClosed",
@@ -28,6 +29,7 @@ export const notificationKeys = [
   "workStarted",
   "workCompletionReady",
   "workSentBack",
+  "workSentBackByOwner",
   "workConfirmed",
   "tenantFeedbackReceived",
   "ownerFeedbackReceived",

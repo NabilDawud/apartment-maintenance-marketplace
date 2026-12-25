@@ -1,4 +1,4 @@
-import { Star } from "lucide-react";
+import { DoorOpen, Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { Light as LightState } from "@/server/queries/properties";
 
@@ -13,6 +13,16 @@ export function Plate({ children }: { children: string }) {
   return (
     <span dir="auto" className={`plate ${children.length >= LONG_NAME ? "plate-sm" : ""}`}>
       {children}
+    </span>
+  );
+}
+
+/** The sign of a place: the unit's name, or the front door for the shared parts. The place is written next to it, so the door has no name of its own. */
+export function PlacePlate({ unit }: { unit: { label: string } | null }) {
+  if (unit) return <Plate>{unit.label}</Plate>;
+  return (
+    <span aria-hidden className="plate">
+      <DoorOpen className="size-6" />
     </span>
   );
 }
