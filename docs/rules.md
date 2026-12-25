@@ -33,6 +33,7 @@ The owner can close a request without the tenant's answer after 3 days, or at on
 | Address and names | Yes | Yes | No | Yes | Yes |
 | Offers and prices | No | Yes | Their own | Their own | No |
 | Private comments | Yes | Yes | No | No | No |
+| Hidden comments, with the reason | No | No | No | No | Yes |
 
 - Until a worker is chosen, every comment is only for the tenant and the owner. The worker who is chosen later does not see those comments. After that, the tenant and the owner decide for each comment.
 - A building's owner sees requests of units that belong to someone else only when “I handle requests for all units” is on.
@@ -40,7 +41,28 @@ The owner can close a request without the tenant's answer after 3 days, or at on
 - An old invitation still opens, and says what happened: another worker was chosen, or the owner stopped. The address and the names stay hidden.
 - Everybody can open the page of a worker who can take jobs. Owners can also open it for a worker who sent them an offer and is being checked again, without the text that nobody has checked yet.
 - Owners and tenants never see a worker's email address.
-- A worker whose account is switched off cannot log in, and is not listed, invited or chosen.
+
+## What administrators can stop
+
+Administrators find everybody under "People", by name or email. Every decision is saved with its date, its author and the reason. Only administrators can open those pages.
+
+| | Suspend a worker | Switch an account off |
+| --- | --- | --- |
+| For | Complaints, or papers that have to be checked | Fraud, threats, or somebody who must not come back |
+| Log in | Still possible | Every session ends at once, and nobody can log in |
+| New jobs | None: not listed, invited or chosen | The same |
+| Running jobs | **The worker can finish them** | **Wait for the owner, who replaces the worker** |
+| The reason | The worker reads it | Only administrators read it |
+| Undone by | "Lift the suspension" | "Switch the account on" |
+
+- In both cases the owners of the running jobs get a notification and can replace the worker. They read that the worker was stopped, not why. The app never ends a job by itself, so a mistake can be undone.
+- A job that was already finished stays with the tenant for the check. If the tenant sends it back and the account is off, it waits for the owner.
+- Lifting a suspension brings the approval back. If the worker had sent a changed profile that nobody has checked, the profile waits for review first.
+- A suspension stays when the account is switched off and on again.
+- Switching off the account of an owner or a tenant deletes nothing. The requests of an owner wait until the account is on again. When a tenant does not answer after a repair, the owner can close the request after 3 days as usual.
+- The account of an administrator cannot be switched off, so nobody can lock everyone out.
+- A rating or a comment can be hidden with a reason, and shown again. Its author gets a notification with the reason. A hidden rating does not count in the average; only administrators and its author still see it. A hidden comment is there only for administrators.
+- Private comments stay between the tenant and the owner. Administrators cannot read them, and so cannot hide them.
 
 ## Joining a unit
 

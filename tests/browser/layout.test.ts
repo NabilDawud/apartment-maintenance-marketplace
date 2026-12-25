@@ -20,6 +20,7 @@ const pages: [who: keyof Town["people"] | null, path: string][] = [
   ["owner", "/requests/{offered}"],
   ["owner", "/requests/{replaced}"],
   ["owner", "/requests/{unrated}"],
+  ["owner", "/requests/{left}"],
   ["owner", "/workers/{worker}"],
   ["owner", "/account"],
   ["landlord", "/dashboard"],
@@ -41,6 +42,13 @@ const pages: [who: keyof Town["people"] | null, path: string][] = [
   ["admin", "/dashboard"],
   ["admin", "/reviews"],
   ["admin", "/requests/{finished}"],
+  ["admin", "/requests/{waiting}"],
+  ["admin", "/people"],
+  ["admin", "/people?show=stopped"],
+  ["admin", "/people/{stopped}"],
+  ["admin", "/people/{rated}"],
+  ["admin", "/people/{owner}"],
+  ["admin", "/workers/{worker}"],
 ];
 
 describe.concurrent.for(["en", "ar"] as const)("%s, from small phones to laptops", (locale) => {
@@ -61,7 +69,7 @@ describe.concurrent.for(["en", "ar"] as const)("%s, from small phones to laptops
     await page.context().close();
   });
 
-  test.for(["owner", "tenant", "worker"] as const)("%s: the menu at the bottom of a phone keeps its words whole in large text", async (who) => {
+  test.for(["owner", "tenant", "worker", "admin"] as const)("%s: the menu at the bottom of a phone keeps its words whole in large text", async (who) => {
     const page = await visit(place.people[who], "/account", { locale });
     await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
     const menu = Object.values((locale === "ar" ? ar : en).nav);

@@ -8,7 +8,7 @@ export type FlowState = {
   completedAt: Date | null;
   tenancyEnded: boolean;
   /** The job of the worker who was chosen, if there is one. */
-  job: { chosenAt: Date; plannedFor: Date | null } | null;
+  job: { chosenAt: Date; plannedFor: Date | null; /** An administrator switched the account of this worker off. */ isGone: boolean } | null;
 };
 
 type OpenTender = {
@@ -34,6 +34,7 @@ export type Step =
   | "noWorkers"
   | "startWork"
   | "lateStart"
+  | "workerGone"
   | "finishWork"
   | "confirmWork"
   | "closeWithoutAnswer"
@@ -51,7 +52,7 @@ const daysSince = (then: Date, now: Date) => (now.getTime() - then.getTime()) / 
 
 /** The chosen worker should have started by now: the planned day has passed, or a week when there was none. */
 export function isStartLate({ status, job }: Pick<FlowState, "status" | "job">, now = new Date()) {
-  if (status !== "ASSIGNED" || !job) return false;
+  if (status !== "ASSIGNED" || !job || job.isGone) return false;
   return job.plannedFor ? isDayPassed(job.plannedFor, now) : daysSince(job.chosenAt, now) >= START_DAYS;
 }
 
@@ -77,9 +78,10 @@ export function nextStep(state: FlowState, now = new Date()): { who: Turn; step:
       return { who: "workers", step: "sendOffers" };
     }
     case "ASSIGNED":
+      if (state.job?.isGone) return { who: "manager", step: "workerGone" };
       return isStartLate(state, now) ? { who: "manager", step: "lateStart" } : { who: "worker", step: "startWork" };
     case "IN_PROGRESS":
-      return { who: "worker", step: "finishWork" };
+      return state.job?.isGone ? { who: "manager", step: "workerGone" } : { who: "worker", step: "finishWork" };
     case "AWAITING_TENANT_CONFIRMATION":
       return canCloseWithoutAnswer(state, now)
         ? { who: "manager", step: "closeWithoutAnswer" }
@@ -113,6 +115,9 @@ const stageByStatus: Record<RequestStatus, Stage> = {
 export function stageOf(status: RequestStatus) {
   return stageByStatus[status];
 }
+
+/** A worker was chosen and has not finished yet. */
+export const RUNNING: RequestStatus[] = ["ASSIGNED", "IN_PROGRESS"];
 
 export const FINISHED: RequestStatus[] = ["CLOSED", "CANCELLED", "REJECTED"];
 

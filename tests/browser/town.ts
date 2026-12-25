@@ -1,6 +1,7 @@
 import type { Unit } from "@prisma/client";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
+import { hideComment, hideRating, suspendWorker, switchOff } from "@/server/services/people";
 import { askToJoin, decideOwnership } from "@/server/services/memberships";
 import { sendOfferMessage, submitOffer } from "@/server/services/offers";
 import { addUnits, createBuilding } from "@/server/services/properties";
@@ -100,12 +101,25 @@ export async function town() {
   for (const bidder of workers.slice(0, 2)) await submitOffer(bidder, lost, offer());
   await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: lost, workerId: worker.id } })).id, 1);
   await takeBackJob(owner, replaced, "We waited for two days, and nobody came or answered the phone.");
+  // An administrator had to step in: a worker is stopped in the middle of a job, a rating and a comment are hidden.
+  const stopped = await plumber("Khaled Abu-Sneineh Emergency Repairs");
+  const left = await report(homes.a01, "The boiler switches itself off at night");
+  await openTender(owner, { requestId: left, mode: "INVITED", workerIds: [stopped.id], brief: "The boiler stops at night. It is on the roof.", deadline: days(5) });
+  const last = await db.procurement.findFirstOrThrow({ where: { requestId: left } });
+  await submitOffer(stopped, last.id, offer());
+  await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: last.id } })).id, 1);
+  await suspendWorker(admin, stopped.id, "Three owners complained about extra charges when the work was half finished.");
+  await switchOff(admin, stopped.id, "Went on after the suspension and called the tenants at home.");
+  await hideRating(admin, "tenant", (await db.tenantFeedback.findFirstOrThrow({ where: { workerId: workers[2].id } })).id, "The text was about another worker.");
+  await addComment(owner, waiting, "صوت الصمام الجديد أعلى قليلًا، وهذا طبيعي في الأيام الأولى", "JOB_PARTICIPANTS");
+  await hideComment(admin, (await db.comment.findFirstOrThrow({ where: { requestId: waiting, authorId: owner.id } })).id, "It contained a phone number.");
+
   const invited = await ask(await report(homes.a01, "Blocked shower drain in the guest bathroom"));
 
   return {
     people: { admin, owner, landlord, tenant, worker },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, reported, offered, waiting, planned, replaced, lost, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
   };
 }
 
