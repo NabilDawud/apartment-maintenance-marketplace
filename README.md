@@ -58,7 +58,7 @@ If the address already has an account, the script changes nothing and tells you 
 | `npm run test:browser` | Builds the app and checks its pages in a real browser. Needs `TEST_DATABASE_URL` too, and once `npx playwright install chromium` |
 | `npm run typecheck` and `npm run lint` | Check the code |
 | `npm run db:migrate` | Creates a migration after you change `prisma/schema.prisma` |
-| `npm run db:deploy` | Applies new migrations |
+| `npm run db:deploy` | Applies new migrations. In production, Vercel does it |
 | `npm run build` and `npm start` | Build and run the production version |
 
 `npm audit` reports 4 warnings about Prisma's command-line tool (`prisma`, `@prisma/config`, `effect` and `deepmerge-ts`). They concern the code that reads Prisma's settings file on your own computer, not the running app. Only Prisma 8 fixes them, and moving to it is a change of its own.
@@ -79,10 +79,29 @@ If the address already has an account, the script changes nothing and tells you 
 ## Put it online with Vercel and Neon
 
 1. Create a PostgreSQL project in Neon and a project in Vercel connected to this repository.
-2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data. A preview without these settings shows only the public pages.
-3. From your own computer, with `DATABASE_URL` set to Neon's direct address (the one without `-pooler`), run `npm run db:deploy` and `npm run db:seed`.
+2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `DATABASE_URL_UNPOOLED` (the direct one, without `-pooler`, for production only), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data. A preview without these settings shows only the public pages.
+3. Deploy. This also creates the tables.
+4. Once, from your own computer, with `DATABASE_URL` set to Neon's direct address, run `npm run db:seed`.
 
-A build never changes the database. When a new version brings a migration, run `npm run db:deploy` first and deploy after it.
+Vercel's integration for Neon sets both addresses by itself.
+
+### New versions change the database by themselves
+
+Vercel runs `vercel-build` instead of `build`. After a production build it applies new migrations with [prisma/deploy.mjs](prisma/deploy.mjs), and only then the new version goes online. Previews never change a database. When the build or a migration fails, the version before stays online.
+
+So before you merge a migration:
+
+- **The version that is online has to work with it.** It keeps running while the database changes, and it is the one you go back to. Add first, and remove in a later version.
+- **Test it with the data it will meet**, see `tests/integration/migrations.test.ts`.
+- **Does it change or delete data? Make a snapshot first:** in Neon, “Backup & restore”, “Create snapshot”. Nothing here makes a backup. Without a snapshot, Neon's free plan can only go back 6 hours.
+
+### When a migration fails
+
+PostgreSQL undoes the whole migration, so the data is as it was. Prisma remembers the failure and refuses every later deployment. Correct the file, tell Prisma about it from your own computer with `DATABASE_URL` set to the direct address, and deploy again:
+
+```sh
+npx prisma migrate resolve --rolled-back <name of the migration>
+```
 
 ### Move a database that is older than the migrations
 
@@ -95,10 +114,6 @@ The first versions created their tables with `prisma db push`, so Prisma does no
    npx prisma migrate resolve --applied 20261224000000_baseline
    ```
 
-3. Apply the rest:
-
-   ```sh
-   npm run db:deploy
-   ```
+3. Deploy the new version. It applies the rest.
 
 The other migrations also repair rows that earlier bugs left behind: tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.
