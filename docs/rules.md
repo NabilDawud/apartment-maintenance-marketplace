@@ -10,10 +10,10 @@ The code for these rules is in `src/server/access.ts` (who sees what) and `src/d
 | Offers | Workers, then the owner | Send offers; the owner compares and chooses |
 | Worker chosen | Worker | Starts the work, or gives the job back with a reason |
 | Work | Worker | Reports that it is finished |
-| Check | Tenant | Confirms the repair, or sends it back with a reason |
+| Check | Tenant | Confirms the repair, or sends it back with a reason. When the tenant has moved out, the owner checks it |
 | Closed | Owner | Closes the request |
 
-The owner can close a request without the tenant's answer after 3 days, or at once if the tenant has moved out. The tenant can cancel until a worker is chosen, and the owner until the work is finished, with a reason.
+The owner can close a request without the tenant's answer after 3 days, or at once if the tenant has moved out (see "Moving out"). The tenant can cancel until a worker is chosen, and the owner until the work is finished, with a reason.
 
 ## When a worker does not come
 
@@ -68,9 +68,15 @@ Administrators find everybody under "People", by name or email. Every decision i
 
 Every unit has its own code. A tenant, or the owner of a single unit, enters the code or opens the link with it. The owner of the unit approves tenants; the owner of the building approves unit owners. A code alone opens nothing.
 
-When a tenancy ends, the tenant can no longer report problems for the unit, but still sees their old requests and can ask to join again.
+When the owner of the building gives a unit to another owner, the previous owner gets a notification. The tenants who live there get one with the name of the new owner.
 
-When the owner of the building gives a unit to another owner, the previous owner gets a notification.
+## Moving out
+
+- The tenant leaves the unit, or the owner of the unit ends the tenancy. The question before that names the requests that are still open and says what happens to them.
+- From then on the tenant can no longer report problems for the unit. They still see their old requests, can write comments, and can ask to join again.
+- Open requests stay open. Each one says since when the tenant is gone, for everyone who sees it, and its history has a line about it.
+- When the work is finished, the owner is asked to check it, not the tenant. The owner can close the request at once. The tenant can still confirm the repair or send it back.
+- A tenant who comes back gets their open requests back, and answers them as before. Finished requests stay with the earlier tenancy.
 
 ## Archiving
 

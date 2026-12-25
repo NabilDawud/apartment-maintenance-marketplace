@@ -17,6 +17,7 @@ export const successCodes = [
   "tenderDeclined",
   "workStarted",
   "workFinished",
+  "workFinishedOwner",
   "workConfirmed",
   "workSentBack",
   "ratingSaved",

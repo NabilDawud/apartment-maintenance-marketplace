@@ -6,6 +6,7 @@ export type FlowState = {
   status: RequestStatus;
   tender: OpenTender | null;
   completedAt: Date | null;
+  /** The tenant who reported it does not live there any more. */
   tenancyEnded: boolean;
   /** The job of the worker who was chosen, if there is one. */
   job: { chosenAt: Date; plannedFor: Date | null; /** An administrator switched the account of this worker off. */ isGone: boolean } | null;
@@ -38,6 +39,7 @@ export type Step =
   | "finishWork"
   | "confirmWork"
   | "closeWithoutAnswer"
+  | "tenantGone"
   | "closeRequest"
   | "closed"
   | "cancelled"
@@ -83,6 +85,7 @@ export function nextStep(state: FlowState, now = new Date()): { who: Turn; step:
     case "IN_PROGRESS":
       return state.job?.isGone ? { who: "manager", step: "workerGone" } : { who: "worker", step: "finishWork" };
     case "AWAITING_TENANT_CONFIRMATION":
+      if (state.tenancyEnded) return { who: "manager", step: "tenantGone" };
       return canCloseWithoutAnswer(state, now)
         ? { who: "manager", step: "closeWithoutAnswer" }
         : { who: "tenant", step: "confirmWork" };

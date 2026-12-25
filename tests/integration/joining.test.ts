@@ -1,11 +1,11 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
-import { joinRequests, tenantUnits } from "@/server/queries/properties";
+import { buildingDetails, joinRequests, ownerBuildings, tenantUnits } from "@/server/queries/properties";
 import { askToJoin, decideMembership, decideOwnership, endTenancy, withdrawJoinRequest } from "@/server/services/memberships";
-import { createRequest } from "@/server/services/requests";
+import { cancelRequest, createRequest } from "@/server/services/requests";
 import { addUnits, archiveBuilding, archiveUnit, createBuilding, updateUnit } from "@/server/services/properties";
-import { home, joinUnit, person, refused, told, trade } from "./world";
+import { home, joinUnit, person, refused, repair, told, trade } from "./world";
 
 const pending = (tenant: Viewer) => db.membershipRequest.findFirstOrThrow({ where: { tenantId: tenant.id, state: "PENDING" } });
 
@@ -96,6 +96,24 @@ describe("leaving a unit", () => {
     expect((await tenantUnits(tenant)).tenancies).toHaveLength(0);
     expect(await told(owner)).toContain("tenantLeft");
   });
+
+  test("before that, the tenant and the owner see which requests are still open", async () => {
+    const { owner, tenant, building, unit, tenancy, category, request } = await repair("finished");
+    const report = (title: string) => createRequest(tenant, { tenancyId: tenancy.id, categoryId: category.id, title, description: "Broken", urgency: "NORMAL" });
+    const door = await report("Door");
+    await cancelRequest(tenant, (await report("Window")).id, null);
+    const open = [{ id: request.id, title: "Leak under the sink" }, { id: door.id, title: "Door" }];
+    expect((await tenantUnits(tenant)).tenancies[0].requests).toEqual(open);
+    const units = async () => (await buildingDetails(owner, building.id))!.units;
+    expect((await units()).find(({ id }) => id === unit.id)!.tenancies[0].requests).toEqual(open);
+
+    const landlord = await person("OWNER");
+    await askToJoin(landlord, unit.joinCode);
+    await decideOwnership(owner, (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id } })).id, "APPROVED");
+    expect((await ownerBuildings(landlord)).others[0].tenancies[0].requests).toEqual(open);
+    // Who rents the unit now is no longer the business of the building's owner.
+    expect((await units()).find(({ id }) => id === unit.id)!.tenancies).toEqual([]);
+  });
 });
 
 describe("handing a unit to another owner", () => {
@@ -119,6 +137,25 @@ describe("handing a unit to another owner", () => {
     await decideOwnership(owner, await ask(second), "APPROVED");
     expect(await told(first)).toContain("unitMoved");
     expect(await told(owner)).not.toContain("unitMoved");
+  });
+
+  test("the tenants who live there read who the new owner is", async () => {
+    const { owner, tenant, unit, tenancy } = await home();
+    const [neighbour, asking, buyer] = [await person("TENANT"), await person("TENANT"), await person("OWNER", "Samira")];
+    await joinUnit(owner, neighbour, unit);
+    await askToJoin(asking, unit.joinCode);
+    await endTenancy(neighbour, (await db.tenancy.findFirstOrThrow({ where: { tenantId: neighbour.id } })).id);
+    const ask = async () => {
+      await askToJoin(buyer, unit.joinCode);
+      return (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: buyer.id, state: "PENDING" } })).id;
+    };
+    await decideOwnership(owner, await ask(), "REJECTED");
+    expect(await told(tenant)).not.toContain("unitOwnerChanged");
+    await decideOwnership(owner, await ask(), "APPROVED");
+    const { parameters } = await db.notification.findFirstOrThrow({ where: { recipientId: tenant.id, messageKey: "unitOwnerChanged" } });
+    expect(parameters).toMatchObject({ personName: "Samira", unitLabel: unit.label, buildingName: "Olive Tower" });
+    expect((await tenantUnits(tenant)).tenancies[0]).toMatchObject({ id: tenancy.id, unit: { owner: { name: "Samira" } } });
+    for (const viewer of [neighbour, asking]) expect(await told(viewer)).not.toContain("unitOwnerChanged");
   });
 });
 

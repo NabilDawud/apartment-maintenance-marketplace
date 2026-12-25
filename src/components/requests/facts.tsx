@@ -25,7 +25,12 @@ export function RequestFacts({ request, viewer }: { request: RequestDetails; vie
         </Fact>
         <Fact label={t("category")}>{nameIn(locale, request.category)}</Fact>
         {viewer.role !== "OWNER" && <Fact label={t("owner")}><bdi>{request.ownerName}</bdi></Fact>}
-        {viewer.role !== "TENANT" && <Fact label={t("tenant")}><bdi>{request.tenantName}</bdi></Fact>}
+        {viewer.role !== "TENANT" && (
+          <Fact label={t("tenant")}>
+            <bdi>{request.tenantName}</bdi>
+            {request.movedOutAt && <span className="block text-muted">{t("movedOutOn", { date: formatDate(request.movedOutAt, locale) })}</span>}
+          </Fact>
+        )}
         {work && viewer.role !== "WORKER" && <Fact label={t("worker")}><bdi>{work.workerName}</bdi></Fact>}
         {work?.amountAgorot && (
           <Fact label={t("price")}>

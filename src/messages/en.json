@@ -83,6 +83,7 @@
       "finishWork": "You are working on it",
       "confirmWork": "The work is finished. Is it fixed?",
       "closeWithoutAnswer": "No answer from the tenant. You can close it",
+      "tenantGone": "The work is finished, and the tenant has moved out",
       "closeRequest": "The tenant confirmed the repair. You can close it"
     },
     "other": {
@@ -99,6 +100,7 @@
       "finishWork": "{worker} is working on it",
       "confirmWork": "Waiting for the tenant to confirm",
       "closeWithoutAnswer": "Waiting for the tenant to confirm",
+      "tenantGone": "The owner checks the repair",
       "closeRequest": "Confirmed. The owner closes it next"
     },
     "action": {
@@ -115,6 +117,7 @@
       "finishWork": "Open the job",
       "confirmWork": "Check and answer",
       "closeWithoutAnswer": "Review and close",
+      "tenantGone": "Review and close",
       "closeRequest": "Review and close"
     }
   },
@@ -131,6 +134,7 @@
       "workerGone": "You get a notification when another worker is chosen. You don’t have to report the problem again.",
       "finishWork": "You get a notification when the work is finished, so you can check it.",
       "confirmWork": "Check the repair. If something is still wrong, say what, and the job goes back to the worker.",
+      "tenantGone": "If you know whether it is fixed, you can still say so.",
       "closeRequest": "Nothing left for you to do. The owner closes the request."
     },
     "OWNER": {
@@ -147,6 +151,7 @@
       "finishWork": "The tenant checks the repair when it is finished. You get a notification with the answer.",
       "confirmWork": "If there is no answer within {days} days, you can close the request yourself.",
       "closeWithoutAnswer": "The work finished on {date}. If you know it is fixed, close the request.",
+      "tenantGone": "Check the repair yourself, or ask somebody who is in the unit now. If it is fixed, close the request.",
       "closeRequest": "After closing it, you can rate the worker."
     },
     "WORKER": {
@@ -154,6 +159,7 @@
       "finishWork": "When the repair is done, tell the tenant so they can check it.",
       "confirmWork": "The tenant checks the repair. If something is missing, the job comes back to you.",
       "closeWithoutAnswer": "The tenant checks the repair. If something is missing, the job comes back to you.",
+      "tenantGone": "Nothing left for you to do. The owner checks the repair and closes the request.",
       "closeRequest": "Nothing left for you to do. The owner closes the request."
     }
   },
@@ -169,6 +175,7 @@
     "WORK_FINISHED": "Work finished",
     "WORK_SENT_BACK": "Sent back: not fixed yet",
     "WORK_CONFIRMED": "Repair confirmed",
+    "TENANT_MOVED_OUT": "The tenant moved out",
     "REQUEST_CLOSED": "Request closed",
     "REQUEST_CANCELLED": "Request cancelled",
     "REQUEST_REJECTED": "Request rejected"
@@ -257,6 +264,11 @@
     "scope": "What it includes",
     "date": "Planned for",
     "dayPassed": "The planned day has passed. Agree on a new one in the comments.",
+    "movedOut": "{tenant} moved out on {date}.",
+    "movedOutTENANT": "You moved out on {date}. The owner takes care of this request now.",
+    "movedOutOWNER": "When the work is finished, you check the repair instead of the tenant.",
+    "movedOutWORKER": "Ask the owner in the comments who opens the door.",
+    "movedOutOn": "Moved out on {date}",
     "workerSuspended": "An administrator has suspended {worker}. This job can still be finished. If you want someone else, replace the worker.",
     "duration": "Duration",
     "workerNotes": "Note from the worker",
@@ -279,6 +291,8 @@
     "finish": "The work is finished",
     "finishTitle": "Tell the tenant it is finished?",
     "finishText": "The tenant checks the repair and confirms it.",
+    "finishTitleOwner": "Tell the owner it is finished?",
+    "finishTextOwner": "The owner checks the repair, because the tenant has moved out.",
     "finishNotes": "What did you do?",
     "finishNotesHint": "For example: which part you replaced.",
     "confirm": "Yes, it is fixed",
@@ -411,7 +425,7 @@
     "approve": "Approve",
     "reject": "Reject",
     "approveOwnerTitle": "Give this unit to {name}?",
-    "approveOwnerText": "Unit {unit} moves to the account of {name}. They approve its tenants and handle its requests from now on.",
+    "approveOwnerText": "Unit {unit} moves to the account of {name}. They approve its tenants and handle its requests from now on. The tenants get a notification.",
     "approveOwnerAction": "Give the unit",
     "others": "Units you own in other buildings",
     "managedByBuilding": "The building owner can also handle requests for this unit.",
@@ -460,14 +474,17 @@
     "otherOwner": "Belongs to {name}",
     "endTenancy": "End tenancy",
     "endTenancyTitle": "Has {name} moved out?",
-    "endTenancyText": "They can no longer report problems for unit {unit}. Requests that are already open stay open.",
+    "endTenancyText": "They can no longer report problems for unit {unit}.",
     "endTenancyAction": "End the tenancy",
+    "stillOpen": "{count, plural, one {1 request there is still open:} other {{count} requests there are still open:}}",
+    "endTenancyOpen": "What is open stays open. When the work is finished, you check the repair instead of {name}.",
     "openRequests": "{count, plural, one {1 open request} other {{count} open requests}}",
     "tenantSince": "Tenant since {date}",
     "tenantOwner": "Owner: {name}",
     "leave": "Leave the unit",
     "leaveTitle": "Leave unit {unit}?",
     "leaveText": "You can no longer report problems there. To come back, you need the code and the owner’s approval.",
+    "leaveOpen": "What is open stays open, and the owner takes care of it from now on. You can still read everything here and write comments.",
     "noUnit": "You have not joined a unit yet. Ask the owner for its code."
   },
   "join": {
@@ -618,6 +635,7 @@
       "unitOwnershipRequested": "Someone says they own a unit in your building",
       "unitOwnershipDecided": "{decision, select, APPROVED {The unit is now in your account} REJECTED {The building owner did not approve your request} other {The building owner answered your request}}",
       "unitMoved": "A unit moved from your account to another owner",
+      "unitOwnerChanged": "Your unit now belongs to {name}",
       "tenderInvitationReceived": "You can send an offer for a job",
       "tenderClosed": "The owner stopped taking offers",
       "workerOfferSubmitted": "A new offer arrived",
@@ -799,6 +817,7 @@
     "tenderDeclined": "Job declined",
     "workStarted": "Work started",
     "workFinished": "The tenant was asked to check it",
+    "workFinishedOwner": "The owner was asked to check it",
     "workConfirmed": "Repair confirmed",
     "workSentBack": "Sent back to the worker",
     "ratingSaved": "Rating saved",

@@ -69,11 +69,11 @@ function flowOf(row: Row, now: Date): FlowState {
 function toRow(viewer: Viewer, row: Row, now: Date) {
   const flow = flowOf(row, now);
   // Only the owner sees "no answer, you can close it" and "not started yet, you can replace the worker".
-  // For the tenant it stays their turn to answer, and for the worker to start. But nobody waits for a worker who is gone.
-  const { who, step } = nextStep(viewer.role === "OWNER" ? flow : { ...flow, completedAt: now, tenancyEnded: false, job: flow.job?.isGone ? flow.job : null }, now);
+  // For the tenant it stays their turn to answer, and for the worker to start. But nobody waits for people who are gone.
+  const { who, step } = nextStep(viewer.role === "OWNER" ? flow : { ...flow, completedAt: now, job: flow.job?.isGone ? flow.job : null }, now);
   const { prices = [], lapsedOffers = 0, firstOfferAt = null, deadline = null } = openTender(row, now) ?? {};
   // Offers and days that pass do not change the request, all other steps do.
-  const began = step === "chooseOffer" ? firstOfferAt : step === "noOffers" ? deadline : null;
+  const began = step === "chooseOffer" ? firstOfferAt : step === "noOffers" ? deadline : step === "tenantGone" ? row.tenancy.endedAt : null;
   const { id, code, nameAr, nameEn } = row.category;
   return {
     id: row.id,
@@ -142,7 +142,7 @@ export type FeedItem =
   | { kind: "comment"; id: string; at: Date; author: string; mine: boolean; text: string; isPrivate: boolean; isHidden: boolean; hiddenReason: string | null }
   | { kind: "event"; id: string; at: Date; author: string | null; action: RequestEvent | "REPORTED"; reason: string | null };
 
-const jobEvents: RequestEvent[] = ["WORKER_CHOSEN", "WORK_STARTED", "WORK_FINISHED", "WORK_SENT_BACK", "WORK_CONFIRMED", "REQUEST_CLOSED", "REQUEST_CANCELLED"];
+const jobEvents: RequestEvent[] = ["WORKER_CHOSEN", "WORK_STARTED", "WORK_FINISHED", "WORK_SENT_BACK", "WORK_CONFIRMED", "TENANT_MOVED_OUT", "REQUEST_CLOSED", "REQUEST_CANCELLED"];
 
 /** `from` is when the job of a worker began: what came before it was between other people. */
 async function feedOf(viewer: Viewer, requestId: string, from?: Date): Promise<FeedItem[]> {
@@ -321,9 +321,13 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   ]);
   const { status } = found;
   const endedAt = isOpen(status) ? null : (order?.closedAt ?? found.updatedAt);
+  const movedOutAt = found.tenancy.endedAt;
+  // It is a step of this repair when it happened before the end, and for a worker not before their job.
+  const leftMeanwhile = movedOutAt && !(endedAt && movedOutAt >= endedAt) && !(isWorker && movedOutAt < order.assignedAt);
   const steps: Step[] = [
     ...rounds.map(({ openedAt }): Step => ({ action: "TENDER_OPENED", at: openedAt })),
     ...[...pastJobs, ...(order ? [order] : [])].flatMap(stepsOf),
+    ...(leftMeanwhile ? [{ action: "TENANT_MOVED_OUT", at: movedOutAt } as const] : []),
     { action: ending[status] ?? "REQUEST_CLOSED", at: endedAt },
   ];
   const earlier = earlierSteps(isWorker ? steps.filter(({ action }) => jobEvents.includes(action)) : steps, feed);
@@ -334,6 +338,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
     ...row,
     description: found.description,
     ownerName: found.unit.owner.name,
+    /** Since when nobody waits for the tenant any more. It no longer matters when the request is finished. */
+    movedOutAt: isOpen(status) ? movedOutAt : null,
     building: found.unit.building,
     round,
     feed: [reported, ...[...feed, ...earlier].sort((a, b) => a.at.getTime() - b.at.getTime())],

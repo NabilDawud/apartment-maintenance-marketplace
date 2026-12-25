@@ -61,7 +61,7 @@ export default async function NotificationsPage() {
                     <span>
                       <span className={`block text-lg leading-snug underline-offset-4 group-hover:underline ${row.isRead ? "" : "font-semibold"}`}>
                         {!row.isRead && <span className="sr-only">{t("new")}: </span>}
-                        {t.has(key) ? t(key, { decision: row.params.decision ?? "" }) : t("other")}
+                        {t.has(key) ? t(key, { decision: row.params.decision ?? "", name: isolate(row.params.personName ?? "") }) : t("other")}
                       </span>
                       {about(row.params) && <span className="mt-0.5 block wrap-anywhere">{about(row.params)}</span>}
                       {row.params.reason && <span className="mt-0.5 block wrap-anywhere">{t("reason", { reason: isolate(row.params.reason) })}</span>}

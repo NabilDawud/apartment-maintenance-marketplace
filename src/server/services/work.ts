@@ -21,15 +21,17 @@ export async function startWork(viewer: Viewer, requestId: string) {
   });
 }
 
+/** Returns who checks the repair now. */
 export async function finishWork(viewer: Viewer, requestId: string, notes: string | null) {
   assertRole(viewer, "WORKER");
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const job = await jobFor(tx, viewer, requestId);
     await moveRequest(tx, requestId, ["IN_PROGRESS"], "AWAITING_TENANT_CONFIRMATION");
     await tx.workOrder.update({ where: { id: job.workOrder.id }, data: { completedAt: new Date(), completionNotes: notes } });
     const event = await recordEvent(tx, viewer.id, requestId, "WORK_FINISHED", notes);
-    // A tenant who moved out may not answer. Then the owner has to look, and needs to know.
-    await notify(tx, [job.tenantId, ...(job.tenancy.endedAt ? job.managers : [])], "workCompletionReady", event.id, job.params);
+    // When the tenant has moved out, the owner has to look, and needs to know.
+    await notify(tx, job.tenancy.endedAt ? job.managers : job.tenantId, "workCompletionReady", event.id, job.params);
+    return job.tenancy.endedAt ? ("owner" as const) : ("tenant" as const);
   });
 }
 

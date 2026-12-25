@@ -52,8 +52,8 @@ export const startWork = formAction(async (viewer, form) => {
 });
 
 export const finishWork = formAction(async (viewer, form) => {
-  await work.finishWork(viewer, form.id("requestId"), form.optional("notes", limits.notes));
-  return "workFinished";
+  const checker = await work.finishWork(viewer, form.id("requestId"), form.optional("notes", limits.notes));
+  return checker === "tenant" ? "workFinished" : "workFinishedOwner";
 });
 
 export const confirmWork = formAction(async (viewer, form) => {

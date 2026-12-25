@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
+import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { openRequests, requestDetails } from "@/server/queries/requests";
 import { workerPage } from "@/server/queries/workers";
 import { endTenancy } from "@/server/services/memberships";
 import { openNotification } from "@/server/services/notifications";
 import { cancelRequest, closeRequest, rejectRequest } from "@/server/services/requests";
+import { awardOffer } from "@/server/services/tenders";
 import { confirmWork, finishWork, rateWorker, sendBackWork, startWork } from "@/server/services/work";
 import { reviewProfile, submitProfile } from "@/server/services/workers";
-import { days, person, refused, repair, statusOf, told, trade, worker } from "./world";
+import { days, joinUnit, person, refused, repair, statusOf, told, trade, worker } from "./world";
 
 describe("doing the work", () => {
   test("every step is recorded with its time, and the right people hear about it", async () => {
@@ -80,12 +82,76 @@ describe("doing the work", () => {
 
 describe("work in a unit the tenant has left", () => {
   test("the owner is told when it is finished, because nobody else will close it", async () => {
-    const { owner, plumber, request, tenancy } = await repair("working");
+    const { owner, tenant, plumber, request, tenancy } = await repair("working");
     await endTenancy(owner, tenancy.id);
     await finishWork(plumber, request.id, null);
     expect(await told(owner)).toContain("workCompletionReady");
+    // Nobody asks the person who left whether it is fixed.
+    expect(await told(tenant)).not.toContain("workCompletionReady");
     await closeRequest(owner, request.id);
     expect(await statusOf(request.id)).toBe("CLOSED");
+  });
+
+  test("it is the owner's turn at once, and everybody reads why", async () => {
+    const { owner, tenant, plumber, request, tenancy } = await repair("finished");
+    await endTenancy(tenant, tenancy.id);
+    const { endedAt } = await db.tenancy.findUniqueOrThrow({ where: { id: tenancy.id } });
+    const seen = async (viewer: Viewer) => (await requestDetails(viewer, request.id))!;
+    expect(await seen(owner)).toMatchObject({ step: "tenantGone", mine: true, movedOutAt: endedAt, since: endedAt, can: { close: true } });
+    for (const viewer of [tenant, plumber, await person("SUPER_ADMIN")]) expect(await seen(viewer)).toMatchObject({ step: "tenantGone", mine: false, who: "manager", movedOutAt: endedAt });
+    // Whoever knows that it is fixed, or not, can still say so.
+    expect((await seen(tenant)).can.confirm).toBe(true);
+    await sendBackWork(tenant, request.id, "It dripped again on my last day");
+    expect(await seen(plumber)).toMatchObject({ step: "finishWork", mine: true });
+  });
+
+  test.each(["reported", "offers", "chosen", "working"] as const)("%s: the request says since when the tenant is gone, and its history who said so", async (stage) => {
+    const { owner, tenant, request, tenancy } = await repair(stage);
+    expect(await requestDetails(owner, request.id)).toMatchObject({ movedOutAt: null });
+    const before = await requestDetails(owner, request.id);
+    await endTenancy(owner, tenancy.id);
+    const after = await requestDetails(owner, request.id);
+    expect(after).toMatchObject({ step: before!.step, since: before!.since });
+    expect(after!.movedOutAt).toBeInstanceOf(Date);
+    expect((await requestDetails(tenant, request.id))!.feed.at(-1)).toMatchObject({ action: "TENANT_MOVED_OUT", author: owner.name });
+  });
+
+  test("requests that were finished before stay as they were", async () => {
+    const { owner, tenant, plumber, request, tenancy } = await repair("finished");
+    await confirmWork(tenant, request.id);
+    await closeRequest(owner, request.id);
+    await endTenancy(tenant, tenancy.id);
+    for (const viewer of [owner, plumber]) {
+      const page = (await requestDetails(viewer, request.id))!;
+      expect(page.movedOutAt).toBeNull();
+      expect(page.feed).not.toContainEqual(expect.objectContaining({ action: "TENANT_MOVED_OUT" }));
+    }
+  });
+
+  test("a tenant who left before this was recorded is in the history too", async () => {
+    const { owner, request, tenancy } = await repair("working");
+    await db.tenancy.update({ where: { id: tenancy.id }, data: { endedAt: days(-1) } });
+    await db.auditEvent.deleteMany({ where: { resourceId: request.id } });
+    const lines = (await requestDetails(owner, request.id))!.feed.filter((item) => item.kind === "event" && item.action === "TENANT_MOVED_OUT");
+    expect(lines).toMatchObject([{ author: null }]);
+  });
+
+  test("a worker who is chosen later reads that the tenant is gone, but no steps from before", async () => {
+    const { owner, plumber, request, tenancy, offerId } = await repair("offered");
+    await endTenancy(owner, tenancy.id);
+    await awardOffer(owner, offerId, 1);
+    const page = (await requestDetails(plumber, request.id))!;
+    expect(page.movedOutAt).toBeInstanceOf(Date);
+    expect(page.feed.map((item) => item.kind === "event" && item.action)).toEqual(["REPORTED", "WORKER_CHOSEN"]);
+  });
+
+  test("a tenant who comes back finds their open requests as before", async () => {
+    const { owner, tenant, unit, request, tenancy } = await repair("finished");
+    const { updatedAt } = await db.maintenanceRequest.findUniqueOrThrow({ where: { id: request.id } });
+    await endTenancy(owner, tenancy.id);
+    await joinUnit(owner, tenant, unit);
+    expect(await requestDetails(tenant, request.id)).toMatchObject({ step: "confirmWork", mine: true, movedOutAt: null, updatedAt });
+    await refused(closeRequest(owner, request.id), "TOO_EARLY");
   });
 });
 
