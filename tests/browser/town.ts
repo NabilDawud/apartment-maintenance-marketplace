@@ -130,11 +130,16 @@ export async function town() {
   const [checking, running] = [await leaveBehind("Water under the washing machine"), await leaveBehind("باب الشرفة لا يغلق جيدًا")];
   await finishWork(worker, checking, null);
   await endTenancy(former, moved.id);
+  // The next tenant of the same unit reports something in the same trade.
+  const next = await person("TENANT", "ليلى عبد الهادي النابلسي");
+  await joinUnit(owner, next, flat);
+  const { id: nextHome } = await db.tenancy.findFirstOrThrow({ where: { tenantId: next.id } });
+  const { id: twice } = await createRequest(next, { tenancyId: nextHome, categoryId: categories.PLUMBING, title: "Water on the bathroom floor", description: "It comes from the washing machine.", urgency: "NORMAL" });
 
   return {
-    people: { admin, owner, landlord, tenant, former, worker },
+    people: { admin, owner, landlord, tenant, former, next, worker },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
   };
 }
 

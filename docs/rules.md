@@ -76,6 +76,8 @@ When the owner of the building gives a unit to another owner, the previous owner
 - From then on the tenant can no longer report problems for the unit. They still see their old requests, can write comments, and can ask to join again.
 - Open requests stay open. Each one says since when the tenant is gone, for everyone who sees it, and its history has a line about it.
 - When the work is finished, the owner is asked to check it, not the tenant. The owner can close the request at once. The tenant can still confirm the repair or send it back.
+- The next tenant of the unit cannot see these requests. When they report a problem in the same trade, the page says that an earlier tenant already reported one, and names the trade only. They can always send the report.
+- Until workers are asked for offers, the owner sees on a request which others are open for the same unit and trade, and can reject one that is there twice.
 - A tenant who comes back gets their open requests back, and answers them as before. Finished requests stay with the earlier tenancy.
 
 ## Archiving

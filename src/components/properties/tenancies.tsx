@@ -2,10 +2,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { formatDate } from "@/domain/dates";
 import { isolate } from "@/i18n/names";
 import { endTenancy } from "@/server/actions/properties";
+import type { RequestLink } from "../requests/request-links";
 import { ActionDialog } from "../ui/dialog";
-import { StillOpen, type OpenRequest } from "./still-open";
+import { StillOpen } from "./still-open";
 
-type Tenancy = { id: string; startedAt: Date; tenant: { name: string }; requests: OpenRequest[] };
+type Tenancy = { id: string; startedAt: Date; tenant: { name: string }; requests: RequestLink[] };
 
 /** Who rents a unit, with the way to end it. */
 export function Tenancies({ unit, tenancies }: { unit: string; tenancies: Tenancy[] }) {
