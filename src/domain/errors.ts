@@ -9,6 +9,7 @@ export const errorCodes = [
   "TOO_LONG",
   "INVALID_CHOICE",
   "INVALID_PRICE",
+  "PRICE_TOO_HIGH",
   "INVALID_DATE",
   "DATE_IN_PAST",
   "DATE_TOO_FAR",

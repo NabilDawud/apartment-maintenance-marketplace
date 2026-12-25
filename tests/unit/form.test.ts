@@ -38,6 +38,31 @@ describe("reading forms", () => {
     expect(problem(() => form({ total: "free" }).price("total"))).toBe("INVALID_PRICE total");
   });
 
+  test("a price above the maximum is not called zero", () => {
+    expect(form({ total: "1,000,000" }).price("total")).toBe(100_000_000);
+    for (const total of ["1000000.01", "99999999999999999999"]) expect(problem(() => form({ total }).price("total"))).toBe("PRICE_TOO_HIGH total 1,000,000");
+  });
+
+  test("a name keeps nothing that nobody can see", () => {
+    const name = (label: string) => form({ label }).line("label", 20);
+    expect(name("\u0650\u0650\u0650\u0650\u0650A03")).toBe("A03");
+    expect(name("\u200fA\u200b0\u0000 \u00a0 3\ufeff")).toBe("A0 3");
+    expect(name("Shop\n1")).toBe("Shop 1");
+    expect(name("Cafe\u0301")).toBe("Caf\u00e9");
+    // Vowel marks on a letter can be seen.
+    expect(name("شِقّة 1")).toBe("شِقّة 1");
+    expect(problem(() => name("\u200b\u0650"))).toBe("REQUIRED label");
+    expect(form({ labels: "A03, \u0650A03, A03\u200b, \u200b" }).list("labels", 20)).toEqual(["A03"]);
+  });
+
+  test("no field keeps characters that the database refuses", () => {
+    expect(form({ note: "a\u0000b\u0007\n\tc" }).text("note", 10)).toBe("ab\n\tc");
+    // Joiners shape letters and pictures in longer texts.
+    expect(form({ note: "\u{1f468}\u200d\u{1f527}" }).text("note", 10)).toBe("\u{1f468}\u200d\u{1f527}");
+    expect(form({ unit: "a\u0000b" }).id("unit")).toBe("ab");
+    expect(form({ trades: ["a\u0000b", "\u0000"] }).ids("trades")).toEqual(["ab"]);
+  });
+
   test("a required choice needs at least one answer", () => {
     expect(form({ trades: ["a", "b", "a"] }).someIds("trades")).toEqual(["a", "b"]);
     expect(problem(() => form({}).someIds("trades"))).toBe("CHOOSE_ONE trades");

@@ -9,7 +9,7 @@ export const createRequest = formAction(async (viewer, form) => {
   const request = await requests.createRequest(viewer, {
     tenancyId: form.choiceId("tenancyId"),
     categoryId: form.choiceId("categoryId"),
-    title: form.text("title", limits.requestTitle),
+    title: form.line("title", limits.requestTitle),
     description: form.text("description", limits.description),
     urgency: form.checked("urgent") ? "URGENT" : "NORMAL",
   });

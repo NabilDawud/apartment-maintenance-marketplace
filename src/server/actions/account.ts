@@ -8,7 +8,7 @@ import * as notifications from "@/server/services/notifications";
 import * as workers from "@/server/services/workers";
 
 export const saveName = formAction(async (viewer, form) => {
-  await renameAccount(viewer, form.text("name", MAX_NAME));
+  await renameAccount(viewer, form.line("name", MAX_NAME));
   return "saved";
 });
 

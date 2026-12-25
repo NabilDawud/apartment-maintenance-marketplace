@@ -761,6 +761,7 @@
     "TOO_EARLY": "This is not possible yet.",
     "ALREADY_RATED": "You already rated this job.",
     "PROFILE_CHANGED": "The profile changed or was already decided. Read the version now on the page.",
-    "REASON_REQUIRED": "Write a short reason. The other person reads it."
+    "REASON_REQUIRED": "Write a short reason. The other person reads it.",
+    "PRICE_TOO_HIGH": "Write a price of at most ₪{detail}."
   }
 }

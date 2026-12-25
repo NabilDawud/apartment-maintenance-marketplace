@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import type { Prisma, RequestStatus } from "@prisma/client";
 import { canCloseWithoutAnswer, FINISHED, isOpen, nextStep, type FlowState } from "@/domain/request-flow";
 import { availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
@@ -116,7 +116,7 @@ export async function finishedRequests(viewer: Viewer, page = 1, unitId?: string
 
 export type FeedItem =
   | { kind: "comment"; id: string; at: Date; author: string; mine: boolean; text: string; isPrivate: boolean }
-  | { kind: "event"; id: string; at: Date; author: string; action: RequestEvent | "REPORTED"; reason: string | null };
+  | { kind: "event"; id: string; at: Date; author: string | null; action: RequestEvent | "REPORTED"; reason: string | null };
 
 const jobEvents: RequestEvent[] = ["WORKER_CHOSEN", "WORK_STARTED", "WORK_FINISHED", "WORK_SENT_BACK", "WORK_CONFIRMED", "REQUEST_CLOSED", "REQUEST_CANCELLED"];
 
@@ -151,7 +151,21 @@ async function feedOf(viewer: Viewer, requestId: string): Promise<FeedItem[]> {
       action: event.action as RequestEvent,
       reason: event.reason,
     })),
-  ].sort((a, b) => a.at.getTime() - b.at.getTime());
+  ];
+}
+
+type Step = { action: RequestEvent; at: Date | null | undefined };
+
+const ending: Partial<Record<RequestStatus, RequestEvent>> = { CLOSED: "REQUEST_CLOSED", CANCELLED: "REQUEST_CANCELLED", REJECTED: "REQUEST_REJECTED" };
+
+/** Steps from before events were recorded, as far as their time was saved. Nobody knows any more who took them. */
+function earlierSteps(steps: Step[], feed: FeedItem[]) {
+  return steps.flatMap(({ action, at }, index): FeedItem[] => {
+    // Every step since then has its event. So of several rounds of offers, the last ones are recorded.
+    const recorded = feed.filter((item) => item.kind === "event" && item.action === action).length;
+    const isRecorded = recorded >= steps.slice(index).filter((step) => step.action === action).length;
+    return isRecorded || !at ? [] : [{ kind: "event", id: `${action} ${at.toISOString()}`, at, author: null, action, reason: null }];
+  });
 }
 
 const offerSelect = {
@@ -258,12 +272,22 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   const isOwner = viewer.role === "OWNER";
   const isTenant = viewer.role === "TENANT";
   const isWorker = viewer.role === "WORKER";
-  const [round, feed, firstOpened] = await Promise.all([
+  const [round, feed, rounds] = await Promise.all([
     isOwner ? openRound(viewer, requestId) : null,
     feedOf(viewer, requestId),
-    db.procurement.findFirst({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
+    db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
   ]);
   const { status } = found;
+  const endedAt = isOpen(status) ? null : (order?.closedAt ?? found.updatedAt);
+  const steps: Step[] = [
+    ...rounds.map(({ openedAt }): Step => ({ action: "TENDER_OPENED", at: openedAt })),
+    { action: "WORKER_CHOSEN", at: order?.assignedAt },
+    { action: "WORK_STARTED", at: order?.startedAt },
+    { action: "WORK_FINISHED", at: order?.completedAt },
+    { action: "WORK_CONFIRMED", at: order?.confirmedAt },
+    { action: ending[status] ?? "REQUEST_CLOSED", at: endedAt },
+  ];
+  const earlier = earlierSteps(isWorker ? steps.filter(({ action }) => jobEvents.includes(action)) : steps, feed);
   const plannedFor = order?.schedule && !Number.isNaN(Date.parse(order.schedule)) ? new Date(order.schedule) : null;
   const reported: FeedItem = { kind: "event", id: found.id, at: found.createdAt, author: found.tenant.name, action: "REPORTED", reason: null };
 
@@ -273,14 +297,14 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
     ownerName: found.unit.owner.name,
     building: found.unit.building,
     round,
-    feed: [reported, ...feed],
+    feed: [reported, ...[...feed, ...earlier].sort((a, b) => a.at.getTime() - b.at.getTime())],
     times: {
       reported: found.createdAt,
-      offers: firstOpened?.openedAt ?? null,
+      offers: rounds[0]?.openedAt ?? null,
       chosen: order?.assignedAt ?? null,
       working: order?.startedAt ?? null,
       confirming: order?.completedAt ?? null,
-      done: isOpen(status) ? null : (order?.closedAt ?? found.updatedAt),
+      done: endedAt,
     },
     work: order
       ? {

@@ -20,7 +20,7 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
   const [t, locale, { buildings, others }, joins] = await Promise.all([getTranslations("properties"), getLocale(), ownerBuildings(viewer), joinRequests(viewer)]);
   const add = <ButtonLink href="/properties/new">{t("add")}</ButtonLink>;
   return (
-    <Page title={t("title")} actions={buildings.length > 0 && add}>
+    <Page title={t("title")} actions={buildings.length + others.length > 0 && add}>
       {joins.incoming.length > 0 && (
         <Section id="asking" title={t("asking")} className="mb-12">
           <Rows strong>
@@ -29,7 +29,7 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
         </Section>
       )}
 
-      {buildings.length > 0 ? (
+      {buildings.length > 0 && (
         <ul className="grid gap-6 xl:grid-cols-2">
           {buildings.map((building) => (
             <li key={building.id} className="flex flex-col overflow-hidden rounded-control border border-line bg-white">
@@ -51,12 +51,11 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
             </li>
           ))}
         </ul>
-      ) : (
-        <Empty action={add}>{t("none")}</Empty>
       )}
+      {buildings.length + others.length === 0 && <Empty action={add}>{t("none")}</Empty>}
 
       {others.length > 0 && (
-        <Section title={t("others")} className="mt-12!">
+        <Section title={t("others")}>
           <ul className="grid gap-4">
             {others.map((unit) => (
               <li key={unit.id} className="grid gap-5 rounded-control border border-line bg-white p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_auto]">

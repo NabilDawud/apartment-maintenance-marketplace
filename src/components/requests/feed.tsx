@@ -14,7 +14,10 @@ export function Feed({ request }: { request: Pick<RequestDetails, "id" | "feed" 
   const events = useTranslations("events");
   const ui = useTranslations("ui");
   const locale = useLocale();
-  const byline = (item: FeedItem) => ui("byline", { name: isolate(item.author), date: formatDateTime(item.at, locale) });
+  const byline = ({ author, at }: FeedItem) => {
+    const date = formatDateTime(at, locale);
+    return author === null ? date : ui("byline", { name: isolate(author), date });
+  };
   return (
     <>
       <ol className="border-s-2 border-line">

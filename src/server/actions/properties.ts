@@ -9,9 +9,9 @@ import * as properties from "@/server/services/properties";
 const unitTypes = ["APARTMENT", "SHOP"] as const;
 
 const buildingInput = (form: Form) => ({
-  name: form.text("name", limits.buildingName),
-  address: form.text("address", limits.address),
-  area: form.text("area", limits.area),
+  name: form.line("name", limits.buildingName),
+  address: form.line("address", limits.address),
+  area: form.line("area", limits.area),
   canManageUnitRequests: form.checked("canManageUnitRequests"),
 });
 
@@ -36,16 +36,16 @@ export const addUnits = formAction(async (viewer, form) => {
   await properties.addUnits(viewer, form.id("buildingId"), {
     labels: form.someItems("labels", limits.unitLabel),
     type: form.choice("type", unitTypes),
-    floor: form.optional("floor", limits.floor),
+    floor: form.optionalLine("floor", limits.floor),
   });
   return "unitsAdded";
 });
 
 export const updateUnit = formAction(async (viewer, form) => {
   await properties.updateUnit(viewer, form.id("unitId"), {
-    label: form.text("label", limits.unitLabel),
+    label: form.line("label", limits.unitLabel),
     type: form.choice("type", unitTypes),
-    floor: form.optional("floor", limits.floor),
+    floor: form.optionalLine("floor", limits.floor),
   });
   return "saved";
 });

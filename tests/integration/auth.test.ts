@@ -39,10 +39,14 @@ describe("registering", () => {
     expect(user).toMatchObject({ isActive: true, locale: "ar" });
   });
 
-  test.each(["", "   ", "x".repeat(81)])("the name %j is refused", async (name) => {
+  test.each(["", "   ", "\u200b\u200f", "x".repeat(81)])("the name %j is refused", async (name) => {
     const { response, user } = await register({ name });
     expect(response.status).toBe(400);
     expect(user).toBeNull();
+  });
+
+  test("a name keeps nothing that nobody can see", async () => {
+    expect((await register({ name: "\u200f Lina\u0000\n H.\u200b" })).user?.name).toBe("Lina H.");
   });
 
   test("a registered email and a short password get their own answers", async () => {

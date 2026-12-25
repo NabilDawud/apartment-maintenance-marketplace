@@ -52,4 +52,9 @@ When the owner of the building gives a unit to another owner, the previous owner
 - Offers cannot arrive after the last day, and an expired offer cannot be chosen.
 - Only offers that can be chosen now count: not expired, and from a worker who can take jobs. When there is none, the owner reads why and what to do. An expired offer is on the worker's list of things to do until they update it.
 - Days for offers and visits lie between today and a year from now. A visit day that has passed is marked, and it does not become the plan of the job.
-- Prices are stored in agorot, as whole numbers.
+- Prices are stored in agorot, as whole numbers. The highest price is one million shekels.
+
+## Names and history
+
+- Names are saved without characters that nobody can see, and without vowel marks that have no letter in front of them. So two units that look the same have the same name, and a building can have each name only once.
+- Every step of a request is recorded with the person who took it. The first version of the app saved only the times of some steps: the history shows them without a name.
