@@ -33,9 +33,10 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
   const [t, round, home, locale] = await Promise.all([getTranslations("tenders"), getTranslations("tender"), getTranslations("home"), getLocale()]);
   const { offer, result } = tender;
   const until = tender.deadline ? t("until", { date: formatDate(tender.deadline, locale) }) : round("noDeadline");
+  const price = offer && { price: formatMoney(offer.totalAgorot, locale) };
   const status =
-    result === "chosen" ? t("chosen") : result === "notChosen" ? t("notChosen") : result === "closed" ? t("closed") : tender.isLate ? t("late") : offer ? t("yourOffer", { price: formatMoney(offer.totalAgorot, locale) }) : home("workerInvitationOpen");
-  const isMyTurn = result === "chosen" || (tender.canOffer && !offer);
+    result === "chosen" ? t("chosen") : result === "notChosen" ? t("notChosen") : result === "closed" ? t("closed") : tender.isLate ? t("late") : price ? t(tender.isExpired ? "expired" : "yourOffer", price) : home("workerInvitationOpen");
+  const isMyTurn = result === "chosen" || (tender.canOffer && (!offer || tender.isExpired));
 
   return (
     <Page
@@ -54,6 +55,7 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
           <Light state={isMyTurn ? "lit" : result === "open" && !tender.isLate ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
           <div className="min-w-0">
             <h2 className="text-section">{status}</h2>
+            {tender.canOffer && tender.isExpired && <p className="mt-1.5">{t("expiredText")}</p>}
             {result === "open" && !tender.isLate && <p className="mt-1.5">{until}</p>}
             {tender.jobId && (
               <ButtonLink href={`/requests/${tender.jobId}`} className="mt-5">

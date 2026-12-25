@@ -48,4 +48,5 @@ When the owner of the building gives a unit to another owner, the previous owner
 
 - An owner chooses the offer that is on the screen. If the worker changed it in the meantime, the owner has to read the new version first.
 - Offers cannot arrive after the last day, and an expired offer cannot be chosen.
+- Only offers that can be chosen now count: not expired, and from a worker who can take jobs. When there is none, the owner reads why and what to do. An expired offer is on the worker's list of things to do until they update it.
 - Prices are stored in agorot, as whole numbers.

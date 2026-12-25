@@ -37,6 +37,8 @@ function toRow(row: Row, now: Date) {
     isLate: row.state !== "OPEN" || (row.deadline !== null && row.deadline <= now),
     response: row.invitations[0]?.response ?? "PENDING",
     offer: offer ?? null,
+    /** The owner can't choose the offer any more, until the worker updates it. */
+    isExpired: row.state === "OPEN" && offer?.state === "SUBMITTED" && offer.validUntil <= now,
   };
 }
 
@@ -50,16 +52,19 @@ export async function isApproved(workerId: string) {
 export async function tendersFor(viewer: Viewer) {
   assertRole(viewer, "WORKER");
   const now = new Date();
+  const approved = await isApproved(viewer.id);
   const mine = { offers: { some: { workerId: viewer.id, state: "SUBMITTED" as const } } };
   const rows = await db.procurement.findMany({
-    where: (await isApproved(viewer.id)) ? { OR: [openTendersFor(viewer.id), { state: "OPEN", ...mine }] } : { state: "OPEN", ...mine },
+    where: approved ? { OR: [openTendersFor(viewer.id), { state: "OPEN", ...mine }] } : { state: "OPEN", ...mine },
     select: rowSelect(viewer.id),
     orderBy: { openedAt: "desc" },
     take: 200,
   });
   const all = rows.map((row) => toRow(row, now));
-  const sent = all.filter((row) => row.offer?.state === "SUBMITTED");
-  const rest = all.filter((row) => row.offer?.state !== "SUBMITTED" && !row.isLate);
+  // An expired offer goes back to the work that waits for an offer, as long as this person can update it.
+  const isSent = (row: TenderRow) => row.offer?.state === "SUBMITTED" && !(row.isExpired && approved && !row.isLate);
+  const sent = all.filter(isSent);
+  const rest = all.filter((row) => !isSent(row) && !row.isLate);
   return { fresh: rest.filter((row) => row.response !== "DECLINED"), sent, declined: rest.filter((row) => row.response === "DECLINED") };
 }
 

@@ -1,4 +1,4 @@
-import type { Prisma, Role } from "@prisma/client";
+import type { Prisma, ProfileStatus, Role } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
 
 export type Viewer = { id: string; name: string; email: string; role: Role };
@@ -48,6 +48,9 @@ export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {
 
 /** Workers who can take jobs: approved, and with an account that is switched on. */
 export const availableWorker = { status: "APPROVED", user: { isActive: true } } satisfies Prisma.WorkerProfileWhereInput;
+
+/** The same rule for a worker who is already loaded. */
+export const isAvailable = (worker: { status: ProfileStatus; user: { isActive: boolean } }) => worker.status === "APPROVED" && worker.user.isActive;
 
 /** Private notes stay between tenant and owner. Workers and administrators see only what is shared with the job. */
 export function visibleComments(viewer: Viewer): Prisma.CommentWhereInput {

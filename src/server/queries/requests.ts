@@ -1,41 +1,59 @@
 import type { Prisma } from "@prisma/client";
 import { canCloseWithoutAnswer, FINISHED, isOpen, nextStep, type FlowState } from "@/domain/request-flow";
-import { visibleComments, visibleRequests, type Viewer } from "@/server/access";
+import { availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import type { RequestEvent } from "@/server/events";
 import { workerRecords } from "./workers";
 
 const PAGE = 20;
 
-function rowSelect(now: Date) {
-  return {
-    id: true,
-    title: true,
-    status: true,
-    urgency: true,
-    createdAt: true,
-    updatedAt: true,
-    category: { select: { id: true, code: true, nameAr: true, nameEn: true } },
-    unit: { select: { id: true, label: true, building: { select: { id: true, name: true } } } },
-    tenant: { select: { name: true } },
-    tenancy: { select: { endedAt: true } },
-    procurements: {
-      where: { state: "OPEN" },
-      select: { deadline: true, offers: { where: { state: "SUBMITTED", validUntil: { gt: now } }, select: { totalAgorot: true } } },
+const rowSelect = {
+  id: true,
+  title: true,
+  status: true,
+  urgency: true,
+  createdAt: true,
+  updatedAt: true,
+  category: { select: { id: true, code: true, nameAr: true, nameEn: true, _count: { select: { workerCategories: { where: { worker: availableWorker } } } } } },
+  unit: { select: { id: true, label: true, building: { select: { id: true, name: true } } } },
+  tenant: { select: { name: true } },
+  tenancy: { select: { endedAt: true } },
+  procurements: {
+    where: { state: "OPEN" },
+    select: {
+      mode: true,
+      deadline: true,
+      offers: { where: { state: "SUBMITTED" }, select: { totalAgorot: true, validUntil: true, worker: { select: { status: true, user: { select: { isActive: true } } } } } },
+      invitations: { where: { response: { not: "DECLINED" }, worker: availableWorker }, select: { id: true }, take: 1 },
+      _count: { select: { invitations: { where: { worker: availableWorker } } } },
     },
-    workOrders: { select: { completedAt: true, worker: { select: { user: { select: { name: true } } } } } },
-  } satisfies Prisma.MaintenanceRequestSelect;
-}
+  },
+  workOrders: { select: { completedAt: true, worker: { select: { user: { select: { name: true } } } } } },
+} satisfies Prisma.MaintenanceRequestSelect;
 
-type Row = Prisma.MaintenanceRequestGetPayload<{ select: ReturnType<typeof rowSelect> }>;
+type Row = Prisma.MaintenanceRequestGetPayload<{ select: typeof rowSelect }>;
 
 const turnOf = { TENANT: "tenant", OWNER: "manager", WORKER: "worker", SUPER_ADMIN: null } as const;
 
-function flowOf(row: Row): FlowState {
-  const [tender] = row.procurements;
+function openTender({ category, procurements: [tender] }: Row, now: Date) {
+  if (!tender) return null;
+  const isPublic = tender.mode === "PUBLIC";
+  const prices = tender.offers.filter((offer) => offer.validUntil > now && isAvailable(offer.worker)).map((offer) => offer.totalAgorot);
+  return {
+    prices,
+    offers: prices.length,
+    lapsedOffers: tender.offers.length - prices.length,
+    // Someone who was asked and has not declined. In an open round also workers without an invitation: they were approved later.
+    canAnswer: tender.invitations.length > 0 || (isPublic && category._count.workerCategories > tender._count.invitations),
+    isPublic,
+    deadline: tender.deadline,
+  };
+}
+
+function flowOf(row: Row, now: Date): FlowState {
   return {
     status: row.status,
-    tender: tender ? { offers: tender.offers.length, deadline: tender.deadline } : null,
+    tender: openTender(row, now),
     completedAt: row.workOrders[0] ? (row.workOrders[0].completedAt ?? row.updatedAt) : null,
     tenancyEnded: row.tenancy.endedAt !== null,
   };
@@ -43,9 +61,10 @@ function flowOf(row: Row): FlowState {
 
 function toRow(viewer: Viewer, row: Row, now: Date) {
   // Only the owner sees "no answer, you can close it". For the tenant it stays their turn to answer.
-  const flow = viewer.role === "OWNER" ? flowOf(row) : { ...flowOf(row), completedAt: now, tenancyEnded: false };
+  const flow = viewer.role === "OWNER" ? flowOf(row, now) : { ...flowOf(row, now), completedAt: now, tenancyEnded: false };
   const { who, step } = nextStep(flow, now);
-  const prices = row.procurements[0]?.offers.map((offer) => offer.totalAgorot) ?? [];
+  const { prices = [], lapsedOffers = 0 } = openTender(row, now) ?? {};
+  const { id, code, nameAr, nameEn } = row.category;
   return {
     id: row.id,
     title: row.title,
@@ -53,7 +72,7 @@ function toRow(viewer: Viewer, row: Row, now: Date) {
     urgency: row.urgency,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
-    category: row.category,
+    category: { id, code, nameAr, nameEn },
     unit: row.unit,
     tenantName: row.tenant.name,
     workerName: row.workOrders[0]?.worker.user.name ?? null,
@@ -61,6 +80,7 @@ function toRow(viewer: Viewer, row: Row, now: Date) {
     who,
     mine: who === turnOf[viewer.role],
     offers: prices.length,
+    lapsedOffers,
     lowestOffer: viewer.role === "OWNER" && prices.length ? Math.min(...prices) : null,
   };
 }
@@ -75,7 +95,7 @@ export async function openRequests(viewer: Viewer, unitId?: string) {
   const now = new Date();
   const rows = await db.maintenanceRequest.findMany({
     where: { AND: [visibleRequests(viewer), { status: { notIn: FINISHED } }, unitId ? { unitId } : {}] },
-    select: rowSelect(now),
+    select: rowSelect,
     orderBy: { updatedAt: "desc" },
     take: 200,
   });
@@ -86,7 +106,7 @@ export async function finishedRequests(viewer: Viewer, page = 1, unitId?: string
   const now = new Date();
   const rows = await db.maintenanceRequest.findMany({
     where: { AND: [visibleRequests(viewer), { status: { in: FINISHED } }, unitId ? { unitId } : {}] },
-    select: rowSelect(now),
+    select: rowSelect,
     orderBy: { updatedAt: "desc" },
     skip: (page - 1) * PAGE,
     take: PAGE + 1,
@@ -173,13 +193,14 @@ async function openRound(viewer: Viewer, requestId: string) {
     isPublic: tender.mode === "PUBLIC",
     brief: tender.sanitizedBrief ?? "",
     deadline: tender.deadline,
+    isLate: tender.deadline !== null && tender.deadline <= now,
     openedAt: tender.openedAt,
     invited: tender.invitations.map((invitation) => ({ id: invitation.workerId, name: invitation.worker.user.name, response: invitation.response })),
     offers: tender.offers.map(({ worker, messages, ...offer }) => ({
       ...offer,
       workerName: worker.user.name,
       isExpired: offer.validUntil <= now,
-      isAvailable: worker.status === "APPROVED" && worker.user.isActive,
+      isAvailable: isAvailable(worker),
       record: records.get(offer.workerId)!,
       messages: messages.map(({ authorId, author, ...message }) => ({ ...message, mine: authorId === viewer.id, author: author.name })),
     })),
@@ -195,7 +216,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   const found = await db.maintenanceRequest.findFirst({
     where: { AND: [{ id: requestId }, visibleRequests(viewer)] },
     select: {
-      ...rowSelect(now),
+      ...rowSelect,
       description: true,
       unit: {
         select: {
@@ -277,7 +298,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       start: isWorker && status === "ASSIGNED",
       finish: isWorker && status === "IN_PROGRESS",
       confirm: isTenant && status === "AWAITING_TENANT_CONFIRMATION",
-      close: isOwner && (status === "TENANT_CONFIRMED" || canCloseWithoutAnswer(flowOf(found), now)),
+      close: isOwner && (status === "TENANT_CONFIRMED" || canCloseWithoutAnswer(flowOf(found, now), now)),
       rate: Boolean(
         order && ((isTenant && !order.tenantFeedback && (["TENANT_CONFIRMED", "CLOSED"] as string[]).includes(status)) || (isOwner && !order.ownerFeedback && status === "CLOSED")),
       ),

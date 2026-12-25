@@ -39,7 +39,7 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
       ) : (
         <ul className="mt-5 grid gap-4 md:grid-cols-[minmax(0,1fr)_auto_auto_auto] md:gap-x-0">
           {round.offers.map((offer) => (
-            <Offer key={offer.id} offer={offer} />
+            <Offer key={offer.id} offer={offer} isLate={round.isLate} />
           ))}
         </ul>
       )}
@@ -47,13 +47,13 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
   );
 }
 
-function Offer({ offer }: { offer: OfferDetails }) {
+function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
   const t = useTranslations("tender");
   const locale = useLocale();
   const price = formatMoney(offer.totalAgorot, locale);
   const names = { worker: isolate(offer.workerName), price };
   const changed = (offer.updatedFields as OfferField[]).filter((field) => t.has(`field.${field}`)).map((field) => t(`field.${field}`));
-  const problem = !offer.isAvailable ? t("unavailable") : offer.isExpired ? t("expired") : null;
+  const problem = !offer.isAvailable ? t("unavailable") : offer.isExpired ? t(isLate ? "expiredLate" : "expired") : null;
   return (
     <li className="rounded-control border border-line bg-white p-5 md:col-span-full md:grid md:grid-cols-subgrid md:items-start md:gap-x-0 md:p-6">
       <div className="min-w-0 md:pe-6">

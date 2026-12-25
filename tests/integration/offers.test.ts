@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { db } from "@/server/db";
-import { requestDetails } from "@/server/queries/requests";
+import { openRequests, requestDetails } from "@/server/queries/requests";
 import { tenderDetails, tendersFor } from "@/server/queries/tenders";
 import { listWorkers, workerPage } from "@/server/queries/workers";
 import { declineTender, sendOfferMessage, submitOffer, withdrawOffer } from "@/server/services/offers";
@@ -124,6 +124,55 @@ describe("a worker whose account was switched off", () => {
     await refused(openTender(owner, { ...invite, mode: "INVITED", workerIds: [plumber.id] }), "WORKER_NOT_AVAILABLE", "workerIds");
     await openTender(owner, { ...invite, mode: "PUBLIC", workerIds: [] });
     expect((await told(plumber)).filter((key) => key === "tenderInvitationReceived")).toHaveLength(1);
+  });
+});
+
+describe("when nothing can be chosen", () => {
+  test("an expired offer waits for the worker to update it, and the owner knows", async () => {
+    const { owner, tenant, plumber, tenderId, offerId } = await repair("offered");
+    expect(await openRequests(owner)).toMatchObject([{ step: "chooseOffer", offers: 1 }]);
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId, isExpired: false }] });
+    await db.offer.update({ where: { id: offerId }, data: { validUntil: days(-1) } });
+
+    expect(await openRequests(owner)).toMatchObject([{ step: "lapsedOffers", mine: true, offers: 0, lapsedOffers: 1, lowestOffer: null }]);
+    expect(await openRequests(tenant)).toMatchObject([{ mine: false }]);
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [{ id: tenderId, isExpired: true }], sent: [] });
+    expect(await tenderDetails(plumber, tenderId)).toMatchObject({ isExpired: true, canOffer: true });
+
+    await submitOffer(plumber, tenderId, offer());
+    expect(await openRequests(owner)).toMatchObject([{ step: "chooseOffer", offers: 1, lapsedOffers: 0 }]);
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId, isExpired: false }] });
+  });
+
+  test("after the last day for offers, an expired offer does not wait for the worker", async () => {
+    const { owner, plumber, tenderId, offerId } = await repair("offered");
+    await db.offer.update({ where: { id: offerId }, data: { validUntil: days(-1) } });
+    await db.procurement.update({ where: { id: tenderId }, data: { deadline: days(-1) } });
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId, isExpired: true }] });
+    expect(await openRequests(owner)).toMatchObject([{ step: "noOffers", mine: true }]);
+  });
+
+  test("an offer of a worker who can't take jobs does not count", async () => {
+    const { owner, plumber, tenderId, offerId } = await repair("offered");
+    await db.workerProfile.update({ where: { id: plumber.id }, data: { status: "PENDING_REVIEW" } });
+    expect(await openRequests(owner)).toMatchObject([{ step: "lapsedOffers", mine: true, offers: 0, lapsedOffers: 1 }]);
+    // Until the profile is approved again, the worker can't update an offer either.
+    await db.offer.update({ where: { id: offerId }, data: { validUntil: days(-1) } });
+    expect(await tendersFor(plumber)).toMatchObject({ fresh: [], sent: [{ id: tenderId }] });
+  });
+
+  test("the owner hears when nobody can send an offer", async () => {
+    const { owner, plumber, category, tenderId } = await repair("offers");
+    const step = async () => (await openRequests(owner))[0].step;
+    expect(await step()).toBe("sendOffers");
+    await declineTender(plumber, tenderId);
+    expect(await step()).toBe("inviteOthers");
+    await changeTender(owner, tenderId, { workerIds: [], openToAll: true, deadline: null });
+    expect(await step()).toBe("noWorkers");
+    const second = await worker(category.id, "Approved later");
+    expect(await step()).toBe("sendOffers");
+    await db.user.update({ where: { id: second.id }, data: { isActive: false } });
+    expect(await step()).toBe("noWorkers");
   });
 });
 

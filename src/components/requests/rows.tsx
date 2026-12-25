@@ -8,7 +8,7 @@ import { Plate } from "../ui/marks";
 import { Row } from "../ui/rows";
 
 type OpenStep = Exclude<Step, "closed" | "cancelled" | "rejected">;
-type StepInfo = Pick<RequestRow, "status" | "step" | "mine" | "offers" | "lowestOffer" | "workerName" | "updatedAt">;
+type StepInfo = Pick<RequestRow, "status" | "step" | "mine" | "offers" | "lapsedOffers" | "lowestOffer" | "workerName" | "updatedAt">;
 
 /** What a request is waiting for, in words, for the person who is looking at it. */
 export function useStepText() {
@@ -18,7 +18,7 @@ export function useStepText() {
     if (!isOpen(row.status)) return t("requests.updated", { status: t(`status.${row.status}`), date: formatDate(row.updatedAt, locale) });
     const step = row.step as OpenStep;
     return row.mine
-      ? t(`steps.mine.${step}`, { count: row.offers, price: formatMoney(row.lowestOffer ?? 0, locale) })
+      ? t(`steps.mine.${step}`, { count: row.offers || row.lapsedOffers, price: formatMoney(row.lowestOffer ?? 0, locale) })
       : t(`steps.other.${step}`, { worker: isolate(row.workerName ?? "") });
   };
 }
