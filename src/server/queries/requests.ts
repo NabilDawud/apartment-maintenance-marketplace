@@ -15,7 +15,7 @@ const rowSelect = {
   createdAt: true,
   updatedAt: true,
   category: { select: { id: true, code: true, nameAr: true, nameEn: true, _count: { select: { workerCategories: { where: { worker: availableWorker } } } } } },
-  unit: { select: { id: true, label: true, building: { select: { id: true, name: true } } } },
+  unit: { select: { id: true, label: true, type: true, floor: true, building: { select: { id: true, name: true } } } },
   tenant: { select: { name: true } },
   tenancy: { select: { endedAt: true } },
   procurements: {
@@ -225,6 +225,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
         select: {
           id: true,
           label: true,
+          type: true,
+          floor: true,
           owner: { select: { name: true } },
           building: { select: { id: true, name: true, address: true, area: true } },
         },

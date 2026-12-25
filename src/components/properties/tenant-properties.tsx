@@ -15,7 +15,7 @@ import { JoinForm } from "./join-form";
 export async function TenantProperties({ viewer }: { viewer: Viewer }) {
   const [t, home, requests, locale, { tenancies, pending }] = await Promise.all([getTranslations("properties"), getTranslations("home"), getTranslations("requests"), getLocale(), tenantUnits(viewer)]);
   return (
-    <Page title={t("tenantTitle")}>
+    <Page title={t(tenancies.length > 1 ? "tenantTitleMany" : "tenantTitle")}>
       {tenancies.length > 0 && (
         <ul className="mb-12 grid gap-4">
           {tenancies.map(({ id, unit, startedAt }) => (
@@ -35,7 +35,7 @@ export async function TenantProperties({ viewer }: { viewer: Viewer }) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <ButtonLink href="/requests/new">{requests("report")}</ButtonLink>
+                <ButtonLink href={{ pathname: "/requests/new", query: { unit: unit.id } }}>{requests("report")}</ButtonLink>
                 <ActionDialog
                   label={t("leave")}
                   look="quietDanger"

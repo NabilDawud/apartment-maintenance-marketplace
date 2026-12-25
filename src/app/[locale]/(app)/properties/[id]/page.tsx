@@ -15,7 +15,7 @@ import { limits } from "@/domain/limits";
 import { isolate } from "@/i18n/names";
 import { Link } from "@/i18n/navigation";
 import { addUnits, archiveBuilding, archiveUnit, updateBuilding, updateUnit } from "@/server/actions/properties";
-import { buildingDetails, type BuildingDetails } from "@/server/queries/properties";
+import { buildingDetails, type BuildingDetails, type Light as LightState } from "@/server/queries/properties";
 import { requireViewer } from "@/server/session";
 
 const load = cache(async (id: string) => {
@@ -91,6 +91,15 @@ export default async function BuildingPage({ params }: PageProps<"/[locale]/prop
   );
 }
 
+function UnitLink({ href, light, children }: { href: string; light: LightState; children: string }) {
+  return (
+    <Link href={href} className="inline-flex min-h-11 items-center gap-2.5 font-medium underline decoration-plate/40 underline-offset-4 hover:decoration-plate">
+      <Light state={light} />
+      {children}
+    </Link>
+  );
+}
+
 async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
   const [t, ui] = await Promise.all([getTranslations("properties"), getTranslations("ui")]);
   const name = { unit: isolate(unit.label) };
@@ -103,11 +112,11 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
           {unit.floor && <span className="font-normal text-muted"> ({t("floorValue", { floor: isolate(unit.floor) })})</span>}
         </p>
         {unit.otherOwner ? <p className="text-muted">{t("otherOwner", { name: isolate(unit.otherOwner) })}</p> : <Tenancies unit={unit.label} tenancies={unit.tenancies} />}
-        {unit.open > 0 && (
-          <Link href={unit.href} className="inline-flex min-h-11 items-center gap-2.5 font-medium underline decoration-plate/40 underline-offset-4 hover:decoration-plate">
-            <Light state={unit.light} />
-            {t("openRequests", { count: unit.open })}
-          </Link>
+        {(unit.isAsked || unit.requests.count > 0) && (
+          <div className="flex flex-wrap gap-x-6">
+            {unit.isAsked && <UnitLink href="/properties#asking" light="lit">{t("asking")}</UnitLink>}
+            {unit.requests.count > 0 && <UnitLink {...unit.requests}>{t("openRequests", { count: unit.requests.count })}</UnitLink>}
+          </div>
         )}
       </div>
       <div className="flex xl:col-start-4 xl:row-start-1">

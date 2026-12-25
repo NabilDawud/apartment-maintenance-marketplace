@@ -22,7 +22,7 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
   return (
     <Page title={t("title")} actions={buildings.length > 0 && add}>
       {joins.incoming.length > 0 && (
-        <Section title={t("asking")} className="mb-12">
+        <Section id="asking" title={t("asking")} className="mb-12">
           <Rows strong>
             <JoinRequestRows requests={joins.incoming} />
           </Rows>
@@ -70,9 +70,9 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
                       <bdi>{unit.building.address}</bdi>
                     </p>
                     <Tenancies unit={unit.label} tenancies={unit.tenancies} />
-                    {unit.open > 0 && (
-                      <Link href={unit.href} className="inline-flex min-h-11 items-center font-medium underline decoration-plate/40 underline-offset-4 hover:decoration-plate">
-                        {t("openRequests", { count: unit.open })}
+                    {unit.requests.count > 0 && (
+                      <Link href={unit.requests.href} className="inline-flex min-h-11 items-center font-medium underline decoration-plate/40 underline-offset-4 hover:decoration-plate">
+                        {t("openRequests", { count: unit.requests.count })}
                       </Link>
                     )}
                     {unit.building.canManageUnitRequests && <p className="mt-1 text-sm text-muted">{t("managedByBuilding")}</p>}

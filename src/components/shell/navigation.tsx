@@ -5,7 +5,7 @@ import { Bell, Building2, ClipboardList, DoorOpen, HardHat, House, IdCard, Megap
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
 
-type Key = "home" | "requests" | "jobs" | "tenders" | "buildings" | "units" | "workers" | "reviews" | "profile" | "notifications" | "account";
+type Key = "home" | "requests" | "jobs" | "tenders" | "buildings" | "units" | "unitsMany" | "workers" | "reviews" | "profile" | "notifications" | "account";
 type Item = { href: string; key: Key; icon: LucideIcon };
 
 const home: Item = { href: "/dashboard", key: "home", icon: House };
@@ -21,6 +21,10 @@ const items: Record<Role, Item[]> = {
 
 const notifications: Item = { href: "/notifications", key: "notifications", icon: Bell };
 const account: Item = { href: "/account", key: "account", icon: UserRound };
+
+const itemsFor = ({ role, manyUnits }: Menu) => (manyUnits ? items[role].map((item) => (item.key === "units" ? { ...item, key: "unitsMany" as const } : item)) : items[role]);
+
+type Menu = { role: Role; /** The tenant rents more than one unit. */ manyUnits: boolean };
 
 function useIsHere() {
   const pathname = usePathname();
@@ -39,12 +43,12 @@ function Unread({ count, className = "" }: { count: number; className?: string }
 }
 
 /** The menu beside the page on wide screens. */
-export function SideMenu({ role, unread }: { role: Role; unread: number }) {
+export function SideMenu({ unread, ...menu }: Menu & { unread: number }) {
   const t = useTranslations("nav");
   const isHere = useIsHere();
   return (
     <nav aria-label={t("label")} className="grid gap-1">
-      {[...items[role], notifications, account].map(({ href, key, icon: Icon }) => (
+      {[...itemsFor(menu), notifications, account].map(({ href, key, icon: Icon }) => (
         <Link
           key={href}
           href={href}
@@ -61,12 +65,12 @@ export function SideMenu({ role, unread }: { role: Role; unread: number }) {
 }
 
 /** The menu at the thumb on phones. */
-export function BottomMenu({ role }: { role: Role }) {
+export function BottomMenu(menu: Menu) {
   const t = useTranslations("nav");
   const isHere = useIsHere();
   return (
     <nav aria-label={t("label")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-      {items[role].map(({ href, key, icon: Icon }) => (
+      {itemsFor(menu).map(({ href, key, icon: Icon }) => (
         <Link key={href} href={href} aria-current={isHere(href)} className="group grid min-h-16 content-center justify-items-center gap-0.5 px-1 text-[0.8125rem] font-medium leading-5 text-muted aria-[current=page]:text-plate">
           <span className="grid h-7 w-12 place-items-center rounded-plate group-aria-[current=page]:bg-plate group-aria-[current=page]:text-white">
             <Icon aria-hidden className="size-5" />

@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { formatDate } from "@/domain/dates";
 import { isolate } from "@/i18n/names";
 import type { Viewer } from "@/server/access";
-import { tenantUnits } from "@/server/queries/properties";
+import { tenantBuildings, tenantUnits } from "@/server/queries/properties";
 import { openRequests } from "@/server/queries/requests";
 import { PlainFacade } from "../building/facade";
 import { JoinForm } from "../properties/join-form";
@@ -11,9 +11,12 @@ import { Section } from "../shell/page";
 import { ButtonLink } from "../ui/button";
 import { Rows } from "../ui/rows";
 import { HomeBand, HomeContent } from "./band";
+import { Street } from "./street";
 
 export async function TenantHome({ viewer }: { viewer: Viewer }) {
-  const [t, requests, locale, { tenancies, pending }, rows] = await Promise.all([getTranslations("home"), getTranslations("requests"), getLocale(), tenantUnits(viewer), openRequests(viewer)]);
+  const [t, requests, locale, units, rows] = await Promise.all([getTranslations("home"), getTranslations("requests"), getLocale(), tenantUnits(viewer), openRequests(viewer)]);
+  const { tenancies, pending } = units;
+  const scene = <Street elsewhere={tenantBuildings(units, rows)} />;
   const mine = rows.filter((row) => row.mine);
   const rest = rows.filter((row) => !row.mine);
 
@@ -24,7 +27,7 @@ export async function TenantHome({ viewer }: { viewer: Viewer }) {
         <HomeBand
           title={t("tenantPending")}
           text={t("tenantPendingText", { unit: isolate(asked.unit.label), building: isolate(asked.unit.building.name), date: formatDate(asked.submittedAt, locale) })}
-          scene={<PlainFacade busy={1} unit={asked.unit.label} />}
+          scene={scene}
         />
       );
     }
@@ -39,11 +42,7 @@ export async function TenantHome({ viewer }: { viewer: Viewer }) {
 
   return (
     <>
-      <HomeBand
-        title={mine.length ? t("waiting", { count: mine.length }) : t("nothing")}
-        text={mine.length ? undefined : t("nothingText")}
-        scene={<PlainFacade lit={mine.length ? 1 : 0} busy={!mine.length && rest.length ? 1 : 0} unit={tenancies[0]?.unit.label} />}
-      >
+      <HomeBand title={mine.length ? t("waiting", { count: mine.length }) : t("nothing")} text={mine.length ? t("legend") : t("nothingText")} scene={scene}>
         {tenancies.length > 0 && (
           <ButtonLink href="/requests/new" look="onDusk">
             {requests("report")}

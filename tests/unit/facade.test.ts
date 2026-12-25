@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { arrangeUnits } from "@/domain/facade";
+import { arrangeUnits, surroundUnits } from "@/domain/facade";
 
 const home = (label: string, floor: string | null = null) => ({ label, floor, type: "APARTMENT" as const });
 const shop = (label: string) => ({ label, floor: null, type: "SHOP" as const });
@@ -22,5 +22,24 @@ describe("a building's front", () => {
   test("a wide floor continues in a second row, and an empty building has no floors", () => {
     expect(labels(arrangeUnits(Array.from({ length: 8 }, (_, index) => home(String(index + 1), "1"))).floors)).toEqual([["7", "8"], ["1", "2", "3", "4", "5", "6"]]);
     expect(arrangeUnits([])).toEqual({ columns: 1, floors: [], shops: [] });
+  });
+});
+
+describe("a building of which only some units are known", () => {
+  const known = (units: ({ label: string } | null)[]) => units.flatMap((unit) => unit?.label ?? []);
+
+  test("has twelve windows and two shops, and the known units are among them", () => {
+    const { columns, floors, shops } = surroundUnits([home("A1"), shop("Bakery"), home("A2")]);
+    expect(columns).toBe(4);
+    expect(floors.map((floor) => floor.length)).toEqual([4, 4, 4]);
+    expect(known(floors.flat()).sort()).toEqual(["A1", "A2"]);
+    expect(shops).toHaveLength(2);
+    expect(known(shops)).toEqual(["Bakery"]);
+  });
+
+  test("leaves nobody out when more units are known than it has windows", () => {
+    const { floors, shops } = surroundUnits([...Array.from({ length: 13 }, (_, index) => home(String(index + 1))), shop("a"), shop("b"), shop("c")]);
+    expect(known(floors.flat())).toHaveLength(13);
+    expect(known(shops)).toHaveLength(3);
   });
 });

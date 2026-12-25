@@ -2,22 +2,20 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { formatDate } from "@/domain/dates";
 import { isolate } from "@/i18n/names";
 import type { Viewer } from "@/server/access";
-import { hasTenants, joinRequests, ownerBuildings, type FacadeBuilding } from "@/server/queries/properties";
+import { hasTenants, joinRequests, ownerBuildings } from "@/server/queries/properties";
 import { openRequests } from "@/server/queries/requests";
-import { Facade, PlainFacade } from "../building/facade";
+import { PlainFacade } from "../building/facade";
 import { JoinRequestRows } from "../properties/join-requests";
 import { RequestRows } from "../requests/rows";
 import { Section } from "../shell/page";
 import { ButtonLink } from "../ui/button";
 import { Rows } from "../ui/rows";
 import { HomeBand, HomeContent } from "./band";
-
-const MOST_BUILDINGS = 6;
-const attention = ({ units }: FacadeBuilding) => (units.some((unit) => unit.light === "lit") ? 2 : units.some((unit) => unit.light === "busy") ? 1 : 0);
+import { Street } from "./street";
 
 export async function OwnerHome({ viewer }: { viewer: Viewer }) {
   const rows = await openRequests(viewer);
-  const [t, properties, locale, { buildings, others }, joins, rented] = await Promise.all([
+  const [t, properties, locale, { buildings, elsewhere }, joins, rented] = await Promise.all([
     getTranslations("home"),
     getTranslations("properties"),
     getLocale(),
@@ -41,7 +39,7 @@ export async function OwnerHome({ viewer }: { viewer: Viewer }) {
     </Section>
   );
 
-  if (!buildings.length && !others.length) {
+  if (!buildings.length && !elsewhere.length) {
     return (
       <>
         <HomeBand title={t("ownerStart")} text={t("ownerStartText")} scene={<PlainFacade />}>
@@ -59,13 +57,7 @@ export async function OwnerHome({ viewer }: { viewer: Viewer }) {
     );
   }
 
-  // Buildings with something open stand first, so they are on screen without scrolling sideways.
-  const street = [...buildings].sort((a, b) => attention(b) - attention(a)).slice(0, MOST_BUILDINGS);
-  const scene = street.length ? (
-    street.map((building) => <Facade key={building.id} building={building} className="max-w-full shrink-0" />)
-  ) : (
-    <PlainFacade lit={waiting} busy={rest.length} />
-  );
+  const scene = <Street own={buildings} elsewhere={elsewhere} />;
   const needsTenants = !waiting && !rows.length && !rented;
 
   return (

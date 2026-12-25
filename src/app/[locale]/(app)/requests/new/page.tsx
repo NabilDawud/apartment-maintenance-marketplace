@@ -16,9 +16,10 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("report"))("title") };
 }
 
-export default async function ReportPage() {
+export default async function ReportPage({ searchParams }: PageProps<"/[locale]/requests/new">) {
   const viewer = await requireViewer("TENANT");
-  const [t, requests, home, locale, { tenancies }, categories] = await Promise.all([
+  const [query, t, requests, home, locale, { tenancies }, categories] = await Promise.all([
+    searchParams,
     getTranslations("report"),
     getTranslations("requests"),
     getTranslations("home"),
@@ -40,7 +41,14 @@ export default async function ReportPage() {
   return (
     <Page title={t("title")} back={back} intro={tenancies.length === 1 && place(only.unit)} narrow>
       <ActionForm action={createRequest} fields={tenancies.length === 1 ? { tenancyId: only.id } : undefined} className="grid gap-7">
-        {tenancies.length > 1 && <ChoiceField name="tenancyId" legend={t("where")} choices={tenancies.map((tenancy) => ({ value: tenancy.id, label: place(tenancy.unit) }))} />}
+        {tenancies.length > 1 && (
+          <ChoiceField
+            name="tenancyId"
+            legend={t("where")}
+            defaultValue={tenancies.find((tenancy) => tenancy.unit.id === query.unit)?.id}
+            choices={tenancies.map((tenancy) => ({ value: tenancy.id, label: place(tenancy.unit) }))}
+          />
+        )}
         <ChoiceField
           name="categoryId"
           legend={t("category")}

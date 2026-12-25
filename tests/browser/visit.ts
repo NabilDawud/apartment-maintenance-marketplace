@@ -11,6 +11,9 @@ let browser: Browser;
 beforeAll(async () => void (browser = await chromium.launch()));
 afterAll(() => browser?.close());
 
+/** Finds a sentence with names in it. The app puts invisible marks around them, see `isolate`. */
+export const sentence = (text: string) => new RegExp([...text].map((letter) => letter.replace(/[.*+?^${}()|[\]\\]/, "\\$&")).join("[\u2068\u2069]*"));
+
 type Options = { locale?: "ar" | "en"; width?: number; height?: number };
 
 /** Opens a page of the app as this person. */

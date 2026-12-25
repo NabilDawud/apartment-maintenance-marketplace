@@ -1,6 +1,6 @@
 # The look
 
-A building at dusk. Each unit is a window, and a lit window means that something there is waiting for you. An owner sees their real buildings this way, with the real unit numbers.
+A building at dusk. Each unit is a window, and a lit window means that something there is waiting for you: a request, or somebody who asks to join the unit. Owners see their real buildings this way, with the real unit numbers. Tenants, and owners of a single unit, see their own units in a building whose other windows have no name.
 
 The same small window marks the state of every request in lists, so the drawing and the lists say the same thing.
 
@@ -43,7 +43,7 @@ Numbers are Latin digits in both languages. Dates and prices come from `src/doma
 | Asking before an action that can't be undone | `ActionDialog` in `components/ui/dialog.tsx` |
 | Lists | `Rows` and `Row` in `components/ui/rows.tsx` |
 | A unit's number, a state, a rating | `Plate`, `Light`, `Rating` in `components/ui/marks.tsx` |
-| Buildings | `Facade` for a real one, `PlainFacade` for a drawing |
+| Buildings | `Facade` for a real one, with `partial` when only some units are known, such as a tenant's. `PlainFacade` for a drawing without names |
 
 ## Rules
 
