@@ -20,13 +20,13 @@ export const markAllRead = formAction(async (viewer) => {
 });
 
 export const submitProfile = formAction(async (viewer, form) => {
-  await workers.submitProfile(viewer, {
+  const sent = await workers.submitProfile(viewer, {
     categoryIds: form.someIds("categoryIds"),
     areaIds: form.someIds("areaIds"),
     yearsOfExperience: form.integer("yearsOfExperience", 0, 60),
     bio: form.optional("bio", limits.bio),
   });
-  return "profileSent";
+  return sent ? "profileSent" : "profileUnchanged";
 });
 
 export const reviewProfile = formAction(async (viewer, form) => {

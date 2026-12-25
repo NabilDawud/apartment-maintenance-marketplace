@@ -40,7 +40,7 @@ test("a visit day that has passed is marked for the owner, the worker, and on th
   await working.getByText(en.tenders.dayPassed).waitFor();
   await working.getByLabel(en.tenders.proposedDate).fill(dateInput(days(400)));
   await working.getByRole("button", { name: en.tenders.update }).click();
-  expect(await working.getByLabel(en.tenders.proposedDate).evaluate((field: HTMLInputElement) => field.validity.rangeOverflow)).toBe(true);
+  await working.getByText(en.errors.DATE_TOO_FAR).waitFor();
 
   await awardOffer(owner, offerId, 1);
   await db.workOrder.update({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });

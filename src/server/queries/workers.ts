@@ -1,10 +1,11 @@
 import type { Prisma } from "@prisma/client";
-import { assertRole, availableWorker, type Viewer } from "@/server/access";
+import { assertRole, availableWorker, isAvailable, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 
 export type WorkerCard = {
   id: string;
   name: string;
+  isAvailable: boolean;
   bio: string | null;
   years: number;
   categories: { id: string; code: string; nameAr: string; nameEn: string }[];
@@ -18,7 +19,8 @@ export type WorkerCard = {
 const cardSelect = {
   id: true,
   bio: true,
-  user: { select: { name: true } },
+  status: true,
+  user: { select: { name: true, isActive: true } },
   categories: { select: { yearsOfExperience: true, category: { select: { id: true, code: true, nameAr: true, nameEn: true } } }, orderBy: { category: { displayOrder: "asc" } } },
   serviceAreas: { select: { area: { select: { nameAr: true, nameEn: true } } } },
 } satisfies Prisma.WorkerProfileSelect;
@@ -48,6 +50,7 @@ async function cards(where: Prisma.WorkerProfileWhereInput): Promise<WorkerCard[
   return workers.map((worker) => ({
     id: worker.id,
     name: worker.user.name,
+    isAvailable: isAvailable(worker),
     bio: worker.bio,
     years: Math.max(0, ...worker.categories.map((item) => item.yearsOfExperience)),
     categories: worker.categories.map((item) => item.category),
@@ -63,10 +66,15 @@ export async function listWorkers(viewer: Viewer, categoryId?: string) {
   return found.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.completed - a.completed);
 }
 
+/** An approved worker. Owners can also open the page of a worker who sent them an offer and is being checked again. */
 export async function workerPage(viewer: Viewer, workerId: string) {
   assertRole(viewer, "OWNER", "TENANT", "SUPER_ADMIN");
-  const [card] = await cards({ ...availableWorker, id: workerId });
-  return card ? { ...card, reviews: await reviewsOf(workerId) } : null;
+  const sentAnOffer = { user: { isActive: true }, offers: { some: { procurement: { request: visibleRequests(viewer) } } } };
+  const [card] = await cards({ id: workerId, OR: [availableWorker, ...(viewer.role === "OWNER" ? [sentAnOffer] : [])] });
+  if (!card) return null;
+  // What an administrator has not read yet stays hidden.
+  const unchecked = card.isAvailable ? {} : { bio: null, years: 0, categories: [], areas: [] };
+  return { ...card, ...unchecked, reviews: await reviewsOf(workerId) };
 }
 
 export async function reviewsOf(workerId: string) {

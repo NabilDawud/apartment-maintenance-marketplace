@@ -26,7 +26,9 @@ The owner can close a request without the tenant's answer after 3 days, or at on
 
 - Until a worker is chosen, every comment is only for the tenant and the owner. The worker who is chosen later does not see those comments. After that, the tenant and the owner decide for each comment.
 - A building's owner sees requests of units that belong to someone else only when “I handle requests for all units” is on.
-- Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again.
+- Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again; one that was sent without a change stays approved.
+- An old invitation still opens, and says what happened: another worker was chosen, or the owner stopped. The address and the names stay hidden.
+- Everybody can open the page of a worker who can take jobs. Owners can also open it for a worker who sent them an offer and is being checked again, without the text that nobody has checked yet.
 - Owners and tenants never see a worker's email address.
 - A worker whose account is switched off cannot log in, and is not listed, invited or chosen.
 

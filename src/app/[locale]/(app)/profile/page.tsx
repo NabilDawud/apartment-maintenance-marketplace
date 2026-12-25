@@ -46,7 +46,7 @@ export default async function ProfilePage() {
       {status !== "SUSPENDED" && (
         <Panel className="mt-6">
           {status === "APPROVED" && <p className="mb-6 text-muted">{t("again")}</p>}
-          <ActionForm action={submitProfile} keep className="grid gap-7">
+          <ActionForm action={submitProfile} keep ask={status === "APPROVED" ? { title: t("againTitle"), text: t("again"), submit: t("send") } : undefined} className="grid gap-7">
             <ChoiceField
               name="categoryIds"
               legend={t("trades")}

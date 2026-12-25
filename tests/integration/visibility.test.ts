@@ -6,8 +6,9 @@ import { openRequests, requestDetails } from "@/server/queries/requests";
 import { tenderDetails, tendersFor } from "@/server/queries/tenders";
 import { listWorkers, workerPage } from "@/server/queries/workers";
 import { askToJoin, decideOwnership } from "@/server/services/memberships";
-import { addComment } from "@/server/services/requests";
-import { awardOffer, closeTender, openTender } from "@/server/services/tenders";
+import { addComment, cancelRequest } from "@/server/services/requests";
+import { awardOffer, changeTender, closeTender, openTender } from "@/server/services/tenders";
+import { submitProfile } from "@/server/services/workers";
 import { person, refused, repair, worker } from "./world";
 
 const text = (value: unknown) => JSON.stringify(value);
@@ -37,6 +38,54 @@ describe("before a worker is chosen", () => {
     }
     const colleague = await worker(world.category.id, "Colleague");
     expect((await tendersFor(colleague)).fresh).toHaveLength(1);
+  });
+});
+
+describe("an old invitation", () => {
+  const secrets = (world: Awaited<ReturnType<typeof repair>>) => ["Olive Tower", "12 Jaffa Street", world.tenant.name, world.owner.name, "Water drips", world.request.id];
+
+  async function invitedSecond() {
+    const world = await repair("offered");
+    const second = await worker(world.category.id, "Second");
+    await changeTender(world.owner, world.tenderId, { workerIds: [second.id], openToAll: false, deadline: null });
+    return { ...world, second };
+  }
+
+  test("tells the worker that somebody else was chosen, without the address or the names", async () => {
+    const world = await invitedSecond();
+    await awardOffer(world.owner, world.offerId, 1);
+    const page = await tenderDetails(world.second, world.tenderId);
+    expect(page).toMatchObject({ title: "Leak under the sink", result: "notChosen", canOffer: false, offer: null, jobId: null });
+    for (const secret of [...secrets(world), "Plumber"]) expect(text(page)).not.toContain(secret);
+  });
+
+  test("tells the worker that the owner stopped, also when the request was cancelled", async () => {
+    const stopped = await invitedSecond();
+    await closeTender(stopped.owner, stopped.tenderId);
+    expect(await tenderDetails(stopped.second, stopped.tenderId)).toMatchObject({ result: "closed", canOffer: false });
+    const cancelled = await invitedSecond();
+    await cancelRequest(cancelled.tenant, cancelled.request.id, null);
+    expect(await tenderDetails(cancelled.second, cancelled.tenderId)).toMatchObject({ result: "closed", canOffer: false });
+  });
+
+  test("shows the job itself only to workers who are approved", async () => {
+    const world = await repair("offers");
+    const { areaId } = await db.workerServiceArea.findFirstOrThrow({ where: { workerId: world.plumber.id } });
+    expect(await tenderDetails(world.plumber, world.tenderId)).toMatchObject({ isApproved: true, canOffer: true, brief: "Kitchen sink leak" });
+    await submitProfile(world.plumber, { bio: "Now also heating", yearsOfExperience: 10, categoryIds: [world.category.id], areaIds: [areaId] });
+    const page = await tenderDetails(world.plumber, world.tenderId);
+    expect(page).toMatchObject({ title: "Leak under the sink", result: "open", isApproved: false, canOffer: false, brief: null });
+    for (const secret of secrets(world)) expect(text(page)).not.toContain(secret);
+  });
+
+  test("a job that was open to everyone in the trade can still be opened after it is over", async () => {
+    const world = await repair("offered");
+    await changeTender(world.owner, world.tenderId, { workerIds: [], openToAll: true, deadline: null });
+    const later = await worker(world.category.id, "Approved later");
+    const other = await worker((await db.serviceCategory.create({ data: { code: `Y${Date.now()}`, nameAr: "نجارة", nameEn: "Carpentry" } })).id, "Carpenter");
+    await awardOffer(world.owner, world.offerId, 1);
+    expect(await tenderDetails(later, world.tenderId)).toMatchObject({ result: "notChosen" });
+    expect(await tenderDetails(other, world.tenderId)).toBeNull();
   });
 });
 

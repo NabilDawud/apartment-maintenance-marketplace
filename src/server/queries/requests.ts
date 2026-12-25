@@ -202,6 +202,8 @@ async function openRound(viewer: Viewer, requestId: string) {
       isExpired: offer.validUntil <= now,
       isDayPassed: offer.proposedDate !== null && offer.proposedDate <= now,
       isAvailable: isAvailable(worker),
+      /** The page of a worker whose account is switched off does not exist. */
+      hasPage: worker.user.isActive,
       record: records.get(offer.workerId)!,
       messages: messages.map(({ authorId, author, ...message }) => ({ ...message, mine: authorId === viewer.id, author: author.name })),
     })),

@@ -60,9 +60,13 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
     <li className="rounded-control border border-line bg-white p-5 md:col-span-full md:grid md:grid-cols-subgrid md:items-start md:gap-x-0 md:p-6">
       <div className="min-w-0 md:pe-6">
         <h3 className="text-item">
-          <Link href={`/workers/${offer.workerId}`} className="-my-2 inline-block py-2 underline decoration-plate/30 underline-offset-4 hover:decoration-plate">
-            {offer.workerName}
-          </Link>
+          {offer.hasPage ? (
+            <Link href={`/workers/${offer.workerId}`} className="-my-2 inline-block py-2 underline decoration-plate/30 underline-offset-4 hover:decoration-plate">
+              {offer.workerName}
+            </Link>
+          ) : (
+            offer.workerName
+          )}
         </h3>
         <p className="text-sm">
           <Rating {...offer.record} />

@@ -1,20 +1,16 @@
 "use client";
 
-import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { FormAction } from "@/domain/results";
 import { ActionForm, SubmitButton } from "./action-form";
 import { Button, type Look } from "./button";
+import { closeDialog, DialogBox } from "./dialog-box";
 
 type DialogProps = { label: ReactNode; look?: Look; className?: string; title: ReactNode; children: ReactNode };
 
-const closeDialog = (event: MouseEvent<HTMLElement>) => event.currentTarget.closest("dialog")?.close();
-
-/** A button that opens a dialog. The browser's own dialog handles focus, Escape and the page behind it. */
+/** A button that opens a dialog. */
 export function Dialog({ label, look = "secondary", className, title, children }: DialogProps) {
-  const t = useTranslations("ui");
-  const id = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -30,26 +26,9 @@ export function Dialog({ label, look = "secondary", className, title, children }
       >
         {label}
       </Button>
-      <dialog
-        ref={dialog}
-        aria-labelledby={id}
-        onClose={() => setOpen(false)}
-        // A press on the page behind closes it. Not a click: selecting text and letting go outside would count as one.
-        onMouseDown={(event) => event.target === event.currentTarget && closeDialog(event)}
-        className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-control bg-white text-start text-ink"
-      >
-        <div className="p-6 sm:p-7">
-          <div className="mb-3 flex items-start justify-between gap-4">
-            <h2 id={id} className="text-section">
-              {title}
-            </h2>
-            <button type="button" onClick={closeDialog} aria-label={t("close")} className="-me-2 -mt-1 grid size-11 shrink-0 place-items-center rounded-control hover:bg-page">
-              <X aria-hidden className="size-6" />
-            </button>
-          </div>
-          {open && children}
-        </div>
-      </dialog>
+      <DialogBox ref={dialog} title={title} onClose={() => setOpen(false)}>
+        {open && children}
+      </DialogBox>
     </>
   );
 }

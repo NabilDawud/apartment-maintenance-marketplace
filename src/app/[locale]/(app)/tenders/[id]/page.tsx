@@ -34,8 +34,15 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
   const { offer, result } = tender;
   const until = tender.deadline ? t("until", { date: formatDate(tender.deadline, locale) }) : round("noDeadline");
   const price = offer && { price: formatMoney(offer.totalAgorot, locale) };
+  const isRunning = result === "open" && !tender.isLate;
   const status =
-    result === "chosen" ? t("chosen") : result === "notChosen" ? t("notChosen") : result === "closed" ? t("closed") : tender.isLate ? t("late") : price ? t(tender.isExpired ? "expired" : "yourOffer", price) : home("workerInvitationOpen");
+    result === "chosen" ? t("chosen")
+    : result === "notChosen" ? t("notChosen")
+    : result === "closed" ? t("closed")
+    : tender.isLate ? t("late")
+    : price ? t(tender.isExpired ? "expired" : "yourOffer", price)
+    : tender.isApproved ? home("workerInvitationOpen")
+    : t("notApproved");
   const isMyTurn = result === "chosen" || (tender.canOffer && (!offer || tender.isExpired));
 
   return (
@@ -52,11 +59,17 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
     >
       <section className={`rounded-control border p-5 sm:p-7 ${isMyTurn ? "border-lamp bg-lamp-wash" : "border-line bg-white"}`}>
         <div className="flex items-start gap-4">
-          <Light state={isMyTurn ? "lit" : result === "open" && !tender.isLate ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
+          <Light state={isMyTurn ? "lit" : isRunning ? "busy" : "dark"} className="mt-2 origin-top scale-125" />
           <div className="min-w-0">
             <h2 className="text-section">{status}</h2>
             {tender.canOffer && tender.isExpired && <p className="mt-1.5">{t("expiredText")}</p>}
-            {result === "open" && !tender.isLate && <p className="mt-1.5">{until}</p>}
+            {isRunning && !tender.isApproved && offer && <p className="mt-1.5">{t("onHold")}</p>}
+            {isRunning && <p className="mt-1.5">{until}</p>}
+            {isRunning && !tender.isApproved && (
+              <ButtonLink href="/profile" className="mt-5">
+                {t("openProfile")}
+              </ButtonLink>
+            )}
             {tender.jobId && (
               <ButtonLink href={`/requests/${tender.jobId}`} className="mt-5">
                 {t("chosenAction")}
@@ -66,15 +79,17 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
         </div>
       </section>
 
-      <Section title={t("job")} className="mt-12!">
-        <p dir="auto" className="whitespace-pre-line wrap-anywhere">
-          {tender.brief}
-        </p>
-        <p className="mt-3 text-muted">
-          {nameIn(locale, tender.category)}. {t("area", { area: isolate(tender.area) })}
-        </p>
-        {result === "open" && <p className="text-muted">{t("privacy")}</p>}
-      </Section>
+      {tender.brief !== null && (
+        <Section title={t("job")} className="mt-12!">
+          <p dir="auto" className="whitespace-pre-line wrap-anywhere">
+            {tender.brief}
+          </p>
+          <p className="mt-3 text-muted">
+            {nameIn(locale, tender.category)}. {t("area", { area: isolate(tender.area) })}
+          </p>
+          {result === "open" && <p className="text-muted">{t("privacy")}</p>}
+        </Section>
+      )}
 
       {tender.canOffer && (
         <Section title={t("offerTitle")}>
