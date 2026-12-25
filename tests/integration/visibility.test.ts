@@ -7,7 +7,7 @@ import { tenderDetails, tendersFor } from "@/server/queries/tenders";
 import { listWorkers, workerPage } from "@/server/queries/workers";
 import { askToJoin, decideOwnership } from "@/server/services/memberships";
 import { addComment } from "@/server/services/requests";
-import { closeTender, openTender } from "@/server/services/tenders";
+import { awardOffer, closeTender, openTender } from "@/server/services/tenders";
 import { person, refused, repair, worker } from "./world";
 
 const text = (value: unknown) => JSON.stringify(value);
@@ -87,6 +87,21 @@ describe("a request", () => {
       expect(text([await see(viewer), await listWorkers(viewer), await workerPage(viewer, world.plumber.id)])).not.toContain(world.plumber.email);
     }
     await refused(listWorkers(world.plumber), "NOT_ALLOWED");
+  });
+});
+
+describe("comments from before a worker was chosen", () => {
+  test("stay between the tenant and the owner, as the form says", async () => {
+    const world = await repair("offered");
+    await addComment(world.tenant, world.request.id, "EARLY question", "JOB_PARTICIPANTS");
+    await awardOffer(world.owner, world.offerId, 1);
+    await addComment(world.tenant, world.request.id, "Ring the bell twice", "JOB_PARTICIPANTS");
+    for (const viewer of [world.tenant, world.owner]) expect(text(await requestDetails(viewer, world.request.id))).toContain("EARLY");
+    for (const viewer of [world.plumber, await person("SUPER_ADMIN")]) {
+      const seen = text(await requestDetails(viewer, world.request.id));
+      expect(seen).not.toContain("EARLY");
+      expect(seen).toContain("Ring the bell twice");
+    }
   });
 });
 

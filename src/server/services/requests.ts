@@ -116,11 +116,13 @@ export async function closeRequest(viewer: Viewer, requestId: string) {
   });
 }
 
-export async function addComment(viewer: Viewer, requestId: string, text: string, audience: CommentAudience) {
+/** Until a worker is chosen, comments are only for the tenant and the owner. The worker who comes later does not read them either. */
+export async function addComment(viewer: Viewer, requestId: string, text: string, wanted: CommentAudience) {
   assertRole(viewer, "TENANT", "OWNER", "WORKER");
   await db.$transaction(async (tx) => {
     const request = await requestFor(tx, viewer, requestId);
-    if (viewer.role === "WORKER" && audience !== "JOB_PARTICIPANTS") throw new DomainError("NOT_ALLOWED");
+    if (viewer.role === "WORKER" && wanted !== "JOB_PARTICIPANTS") throw new DomainError("NOT_ALLOWED");
+    const audience = request.workOrder ? wanted : "TENANT_OWNER";
     const comment = await tx.comment.create({ data: { requestId, authorId: viewer.id, text, audience } });
     const readers = [request.tenantId, ...request.managers, ...(audience === "JOB_PARTICIPANTS" && request.workOrder ? [request.workOrder.workerId] : [])];
     await notify(tx, readers.filter((id) => id !== viewer.id), "commentAdded", comment.id, {

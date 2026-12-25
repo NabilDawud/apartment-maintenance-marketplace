@@ -23,3 +23,20 @@ test("a request that an earlier version marked as assigned without a worker can 
   expect(await openRequests(offered.owner)).toMatchObject([{ step: "chooseOffer", mine: true }]);
   expect(await statusOf(chosen.request.id)).toBe("ASSIGNED");
 });
+
+test("comments saved for everyone before a worker was chosen are for the tenant and the owner again", async () => {
+  const waiting = await repair("offered");
+  const chosen = await repair("chosen");
+  const saved = async (world: typeof waiting, text: string, createdAt: Date) =>
+    (await db.comment.create({ data: { requestId: world.request.id, authorId: world.tenant.id, text, audience: "JOB_PARTICIPANTS", createdAt } })).id;
+  const early = await saved(chosen, "Before the choice", days(-1));
+  const later = await saved(chosen, "After the choice", new Date());
+  const unanswered = await saved(waiting, "Nobody is chosen yet", new Date());
+
+  await runMigration("20261225010000_early_comments");
+
+  const audienceOf = async (id: string) => (await db.comment.findUniqueOrThrow({ where: { id } })).audience;
+  expect(await audienceOf(early)).toBe("TENANT_OWNER");
+  expect(await audienceOf(unanswered)).toBe("TENANT_OWNER");
+  expect(await audienceOf(later)).toBe("JOB_PARTICIPANTS");
+});
