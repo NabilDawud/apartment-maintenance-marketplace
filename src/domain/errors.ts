@@ -11,6 +11,7 @@ export const errorCodes = [
   "INVALID_PRICE",
   "INVALID_DATE",
   "DATE_IN_PAST",
+  "DATE_TOO_FAR",
   "INVALID_NUMBER",
   "CHOOSE_ONE",
   // properties and joining

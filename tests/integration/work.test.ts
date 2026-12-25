@@ -42,6 +42,16 @@ describe("doing the work", () => {
     await refused(startWork(plumber, request.id), "REQUEST_CHANGED");
   });
 
+  test("a planned day that has passed is marked until the work starts", async () => {
+    const { tenant, plumber, request } = await repair("chosen");
+    const work = async () => (await requestDetails(tenant, request.id))?.work;
+    expect(await work()).toMatchObject({ date: expect.any(Date), isDayPassed: false });
+    await db.workOrder.update({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
+    expect(await work()).toMatchObject({ date: expect.any(Date), isDayPassed: true });
+    await startWork(plumber, request.id);
+    expect(await work()).toMatchObject({ isDayPassed: false });
+  });
+
   test("unfinished work goes back to the worker with a reason", async () => {
     const { owner, tenant, plumber, request } = await repair("finished");
     await sendBackWork(tenant, request.id, "It still drips");

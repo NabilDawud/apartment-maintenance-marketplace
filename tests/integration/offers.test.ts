@@ -15,6 +15,7 @@ describe("asking for offers", () => {
     const ask = (workerIds: string[]) => openTender(owner, { requestId: request.id, mode: "INVITED", workerIds, brief: "Leak", deadline: null });
     await refused(ask([unapproved.id]), "WORKER_NOT_AVAILABLE", "workerIds");
     await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: days(-1) }), "DATE_IN_PAST", "deadline");
+    await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: days(400) }), "DATE_TOO_FAR", "deadline");
     expect(await statusOf(request.id)).toBe("SUBMITTED");
   });
 
@@ -51,6 +52,14 @@ describe("asking for offers", () => {
 });
 
 describe("sending an offer", () => {
+  test("is refused with a day more than a year ahead", async () => {
+    const { owner, plumber, tenderId } = await repair("offers");
+    await refused(submitOffer(plumber, tenderId, offer({ validUntil: days(400) })), "DATE_TOO_FAR", "validUntil");
+    await refused(submitOffer(plumber, tenderId, offer({ proposedDate: days(400) })), "DATE_TOO_FAR", "proposedDate");
+    await refused(changeTender(owner, tenderId, { workerIds: [], openToAll: false, deadline: days(400) }), "DATE_TOO_FAR", "deadline");
+    await submitOffer(plumber, tenderId, offer({ validUntil: days(360), proposedDate: days(360) }));
+  });
+
   test("is refused after the deadline, with past dates, and by workers who are not approved or not invited", async () => {
     const { plumber, category, tenderId } = await repair("offers");
     await refused(submitOffer(plumber, tenderId, offer({ validUntil: days(-1) })), "DATE_IN_PAST", "validUntil");
@@ -194,6 +203,19 @@ describe("choosing an offer", () => {
     await db.offer.update({ where: { id: offerId }, data: { validUntil: days(1) } });
     await db.workerProfile.update({ where: { id: plumber.id }, data: { status: "SUSPENDED" } });
     await refused(awardOffer(owner, offerId, 1), "WORKER_NOT_AVAILABLE");
+  });
+
+  test("a visit day that has passed is marked, and does not become the plan of the job", async () => {
+    const { owner, plumber, request, tenderId, offerId } = await repair("offered");
+    const dayPassed = async () => (await requestDetails(owner, request.id))?.round?.offers[0].isDayPassed;
+    expect(await dayPassed()).toBe(false);
+    await db.offer.update({ where: { id: offerId }, data: { proposedDate: days(-1) } });
+    expect(await dayPassed()).toBe(true);
+    await submitOffer(plumber, tenderId, offer({ proposedDate: days(4) }));
+    expect(await dayPassed()).toBe(false);
+    await db.offer.update({ where: { id: offerId }, data: { proposedDate: days(-1) } });
+    await awardOffer(owner, offerId, 2);
+    expect((await requestDetails(plumber, request.id))?.work).toMatchObject({ date: null, isDayPassed: false });
   });
 
   test("two choices at the same time make one job", async () => {

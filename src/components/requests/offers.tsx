@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
-import { dateInput, formatDate } from "@/domain/dates";
+import { dateInput, formatDate, upcomingDays } from "@/domain/dates";
 import { formatMoney } from "@/domain/money";
 import { isolate } from "@/i18n/names";
 import { Link } from "@/i18n/navigation";
@@ -30,7 +30,7 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
         <ActionDialog label={t("change")} title={t("changeTitle")} action={changeTender} fields={{ tenderId: round.id }} submit={useTranslations("ui")("save")}>
           {!round.isPublic && moreWorkers.length > 0 && <ChoiceField name="workerIds" legend={t("who")} choices={moreWorkers} many columns="" />}
           {!round.isPublic && <CheckField name="openToAll" label={t("openToAll")} />}
-          <TextField name="deadline" type="date" min={dateInput(new Date())} defaultValue={round.deadline ? dateInput(round.deadline) : ""} label={t("deadline")} optional />
+          <TextField name="deadline" type="date" {...upcomingDays()} defaultValue={round.deadline ? dateInput(round.deadline) : ""} label={t("deadline")} optional />
         </ActionDialog>
         <ActionDialog label={t("stop")} look="quietDanger" title={t("stopTitle")} text={t("stopText")} action={closeTender} fields={{ tenderId: round.id }} submit={t("stop")} submitLook="danger" />
       </div>
@@ -49,8 +49,10 @@ export function Offers({ round, moreWorkers }: { round: OpenRound; /** Approved 
 
 function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
   const t = useTranslations("tender");
+  const ui = useTranslations("ui");
   const locale = useLocale();
   const price = formatMoney(offer.totalAgorot, locale);
+  const day = offer.proposedDate ? formatDate(offer.proposedDate, locale) : "–";
   const names = { worker: isolate(offer.workerName), price };
   const changed = (offer.updatedFields as OfferField[]).filter((field) => t.has(`field.${field}`)).map((field) => t(`field.${field}`));
   const problem = !offer.isAvailable ? t("unavailable") : offer.isExpired ? t(isLate ? "expiredLate" : "expired") : null;
@@ -70,7 +72,7 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
         <Fact label={t("price")} strong>
           {price}
         </Fact>
-        <Fact label={t("date")}>{offer.proposedDate ? formatDate(offer.proposedDate, locale) : "–"}</Fact>
+        <Fact label={t("date")}>{offer.isDayPassed ? ui("passed", { date: day }) : day}</Fact>
         <Fact label={t("duration")}>{offer.duration ?? "–"}</Fact>
       </dl>
       <div className="mt-4 border-t border-line pt-4 md:col-span-full">
@@ -79,6 +81,7 @@ function Offer({ offer, isLate }: { offer: OfferDetails; isLate: boolean }) {
           {offer.assumptions && <Text label={t("conditions")}>{offer.assumptions}</Text>}
         </div>
         {changed.length > 0 && <p className="mt-3 text-sm text-muted">{t("changed", { fields: changed.join(locale === "ar" ? "، " : ", ") })}</p>}
+        {offer.isDayPassed && !problem && <p className="mt-4 font-medium">{t("dayPassed")}</p>}
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3">
           {problem ? (
             <p className="font-medium text-bad">{problem}</p>

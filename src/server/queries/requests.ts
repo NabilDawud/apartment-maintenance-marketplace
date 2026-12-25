@@ -200,6 +200,7 @@ async function openRound(viewer: Viewer, requestId: string) {
       ...offer,
       workerName: worker.user.name,
       isExpired: offer.validUntil <= now,
+      isDayPassed: offer.proposedDate !== null && offer.proposedDate <= now,
       isAvailable: isAvailable(worker),
       record: records.get(offer.workerId)!,
       messages: messages.map(({ authorId, author, ...message }) => ({ ...message, mine: authorId === viewer.id, author: author.name })),
@@ -259,6 +260,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
     db.procurement.findFirst({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
   ]);
   const { status } = found;
+  const plannedFor = order?.schedule && !Number.isNaN(Date.parse(order.schedule)) ? new Date(order.schedule) : null;
   const reported: FeedItem = { kind: "event", id: found.id, at: found.createdAt, author: found.tenant.name, action: "REPORTED", reason: null };
 
   return {
@@ -283,7 +285,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           // The price is between the owner who pays it and the worker who gets it.
           amountAgorot: isOwner || isWorker ? order.amountAgorot : null,
           scope: order.scope,
-          date: order.schedule && !Number.isNaN(Date.parse(order.schedule)) ? new Date(order.schedule) : null,
+          date: plannedFor,
+          isDayPassed: status === "ASSIGNED" && plannedFor !== null && plannedFor <= now,
           duration: order.duration,
           notes: order.completionNotes,
           ratings: { tenant: order.tenantFeedback, owner: order.ownerFeedback },

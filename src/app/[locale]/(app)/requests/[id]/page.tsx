@@ -13,7 +13,7 @@ import { Page, Panel } from "@/components/shell/page";
 import { ActionDialog } from "@/components/ui/dialog";
 import { TextArea, type Choice } from "@/components/ui/fields";
 import { Plate, Rating, Urgent } from "@/components/ui/marks";
-import { dateInput } from "@/domain/dates";
+import { upcomingDays } from "@/domain/dates";
 import { limits } from "@/domain/limits";
 import { isOpen } from "@/domain/request-flow";
 import { nameIn } from "@/i18n/names";
@@ -104,7 +104,7 @@ async function Ask({ request, workers, category }: { request: RequestDetails; wo
     <AskForm
       requestId={request.id}
       brief={request.description}
-      today={dateInput(new Date())}
+      days={upcomingDays()}
       workers={workers}
       labels={{
         who: t("who"),

@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
+import { dateInput, formatDate } from "@/domain/dates";
 import en from "@/messages/en.json";
 import { db } from "@/server/db";
+import { awardOffer } from "@/server/services/tenders";
 import { days, repair } from "../integration/world";
 import { visit } from "./visit";
 
@@ -23,4 +25,26 @@ test("an expired offer: the owner reads why it can't be chosen, and the worker u
 
   await owning.reload();
   await owning.getByRole("button", { name: en.tender.choose }).waitFor();
+});
+
+test("a visit day that has passed is marked for the owner, the worker, and on the job", async () => {
+  const { owner, plumber, request, tenderId, offerId } = await repair("offered");
+  const yesterday = `${formatDate(days(-1), "en")} (passed)`;
+  await db.offer.update({ where: { id: offerId }, data: { proposedDate: days(-1) } });
+
+  const owning = await visit(owner, `/requests/${request.id}`);
+  await owning.getByText(yesterday).waitFor();
+  await owning.getByText(en.tender.dayPassed).waitFor();
+
+  const working = await visit(plumber, `/tenders/${tenderId}`);
+  await working.getByText(en.tenders.dayPassed).waitFor();
+  await working.getByLabel(en.tenders.proposedDate).fill(dateInput(days(400)));
+  await working.getByRole("button", { name: en.tenders.update }).click();
+  expect(await working.getByLabel(en.tenders.proposedDate).evaluate((field: HTMLInputElement) => field.validity.rangeOverflow)).toBe(true);
+
+  await awardOffer(owner, offerId, 1);
+  await db.workOrder.update({ where: { requestId: request.id }, data: { schedule: days(-1).toISOString() } });
+  await owning.reload();
+  await owning.getByText(yesterday).waitFor();
+  await owning.getByText(en.request.dayPassed).waitFor();
 });

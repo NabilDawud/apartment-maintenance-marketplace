@@ -1,3 +1,5 @@
+import { DomainError } from "./errors";
+
 export const TIME_ZONE = "Asia/Gaza";
 
 function offsetMinutes(instant: Date) {
@@ -23,6 +25,23 @@ const inputFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year
 /** The value a date field needs to show this date. */
 export function dateInput(date: Date) {
   return inputFormat.format(date);
+}
+
+const DAYS_AHEAD = 365;
+
+/** The last day the forms accept, a year from now. Later years are slips of the keyboard. */
+export function furthestDay(now = new Date()) {
+  return endOfDay(dateInput(new Date(now.getTime() + DAYS_AHEAD * 86_400_000)))!;
+}
+
+/** The days a date field offers. The server checks them again with `assertUpcoming`. */
+export const upcomingDays = (now = new Date()) => ({ min: dateInput(now), max: dateInput(furthestDay(now)) });
+
+/** Days for offers and visits lie between today and a year from now. */
+export function assertUpcoming(day: Date | null, field: string, now = new Date()) {
+  if (!day) return;
+  if (day <= now) throw new DomainError("DATE_IN_PAST", field);
+  if (day > furthestDay(now)) throw new DomainError("DATE_TOO_FAR", field);
 }
 
 const tag = (locale: string) => (locale === "en" ? "en-GB" : "ar-JO-u-nu-latn");

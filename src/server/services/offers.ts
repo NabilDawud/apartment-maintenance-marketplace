@@ -1,3 +1,4 @@
+import { assertUpcoming } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
 import { assertRole, managedUnits, managersOf, openTendersFor, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
@@ -37,8 +38,8 @@ async function answerableTender(tx: Tx, viewer: Viewer, tenderId: string) {
 /** Sends an offer, or changes the one this worker already sent. */
 export async function submitOffer(viewer: Viewer, tenderId: string, input: OfferInput) {
   const now = new Date();
-  if (input.validUntil <= now) throw new DomainError("DATE_IN_PAST", "validUntil");
-  if (input.proposedDate && input.proposedDate <= now) throw new DomainError("DATE_IN_PAST", "proposedDate");
+  assertUpcoming(input.proposedDate, "proposedDate", now);
+  assertUpcoming(input.validUntil, "validUntil", now);
   await db.$transaction(async (tx) => {
     const tender = await answerableTender(tx, viewer, tenderId);
     if (tender.deadline && tender.deadline <= now) throw new DomainError("DEADLINE_PASSED");
