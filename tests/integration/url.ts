@@ -17,4 +17,8 @@ export const testSettings = (databaseUrl: string) => ({
   DATABASE_URL: databaseUrl,
   BETTER_AUTH_SECRET: "only-for-tests-only-for-tests-only-for-tests",
   BETTER_AUTH_URL: "http://localhost:3000",
+  RESEND_API_KEY: "only-for-tests",
+  MAIL_FROM: "Siyana <no-reply@example.test>",
+  // Nobody listens there, so no test can send a real mail. Tests that read mail open a mailbox of their own.
+  RESEND_BASE_URL: "http://127.0.0.1:1",
 });

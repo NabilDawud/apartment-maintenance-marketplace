@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { AuthFrame } from "@/components/auth/frame";
 import { LoginForm } from "@/components/auth/login-form";
+import { ButtonLink } from "@/components/ui/button";
 import { safeReturnPath } from "@/domain/account";
 import { Link, redirect } from "@/i18n/navigation";
+import { canSendMail } from "@/server/mail";
 import { getViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,6 +19,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/[locale]/l
   return (
     <AuthFrame title={t("logInTitle")}>
       <LoginForm next={next ?? "/dashboard"} />
+      {canSendMail() && (
+        <p className="mt-3">
+          <ButtonLink href="/forgot-password" look="quiet" className="-mx-2">
+            {t("forgot")}
+          </ButtonLink>
+        </p>
+      )}
       <p className="mt-8 border-t border-line pt-6">
         {t("noAccount")}{" "}
         <Link href={{ pathname: "/register", query: next ? { next } : {} }} className="font-semibold text-plate underline underline-offset-4">

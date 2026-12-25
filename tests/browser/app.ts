@@ -4,12 +4,15 @@ import { createServer, type AddressInfo } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { PrismaClient } from "@prisma/client";
 import type { TestProject } from "vitest/node";
+import { openMailbox } from "../integration/mailbox";
 import { testDatabaseUrl, testSettings } from "../integration/url";
 import { browserDatabaseUrl, schema } from "./url";
 
 declare module "vitest" {
   export interface ProvidedContext {
     appUrl: string;
+    /** Where the mails of the app arrive. Empty for an app that was already running. */
+    mailUrl: string;
   }
 }
 
@@ -33,12 +36,15 @@ export default async function setup(project: TestProject) {
   }
   node(["node_modules/prisma/build/index.js", "migrate", "deploy"]);
   node(["prisma/seed.mjs"]);
+  project.provide("mailUrl", "");
   if (running) return project.provide("appUrl", running);
 
+  const mailbox = await openMailbox();
+  project.provide("mailUrl", mailbox.url);
   const port = await freePort();
   const appUrl = `http://localhost:${port}`;
   const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
-    env: { ...process.env, ...testSettings(browserDatabaseUrl()), BETTER_AUTH_URL: appUrl, NODE_ENV: "production" },
+    env: { ...process.env, ...testSettings(browserDatabaseUrl()), BETTER_AUTH_URL: appUrl, RESEND_BASE_URL: mailbox.url, NODE_ENV: "production" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   for (let tries = 0; !(await fetch(`${appUrl}/en`).catch(() => null))?.ok; tries++) {
@@ -46,5 +52,8 @@ export default async function setup(project: TestProject) {
     await wait(200);
   }
   project.provide("appUrl", appUrl);
-  return () => void app.kill();
+  return () => {
+    app.kill();
+    mailbox.close();
+  };
 }

@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import type { Unit } from "@prisma/client";
 import type { Place } from "@/domain/places";
 import type { Viewer } from "@/server/access";
+import { auth } from "@/server/auth";
 import { db } from "@/server/db";
 import { hideComment, hideRating, suspendWorker, switchOff } from "@/server/services/people";
 import { askToJoin, decideOwnership, endTenancy } from "@/server/services/memberships";
@@ -159,10 +161,14 @@ export async function town() {
   await startWork(electrician, lift);
   await finishWork(electrician, lift, "Cleaned the door contact on every floor.");
 
+  const link = randomUUID();
+  const { internalAdapter } = await auth.$context;
+  await internalAdapter.createVerificationValue({ identifier: `reset-password:${link}`, value: tenant.id, expiresAt: new Date(Date.now() + 3_600_000) });
+
   return {
     people: { admin, owner, landlord, tenant, former, next, worker, electrician },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, stairs, lift, vacant, finished: finished[0], unrated: finished[2], tender: tenderId, invited },
+    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, stairs, lift, vacant, finished: finished[0], unrated: finished[2], tender: tenderId, invited, link },
   };
 }
 
