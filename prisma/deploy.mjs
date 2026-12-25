@@ -15,7 +15,7 @@ if (VERCEL_ENV !== "production") {
     stdio: "inherit",
   });
   if (status !== 0) {
-    console.error("The database could not be updated, so this version does not go online. See README.md, “When a migration fails”.");
+    console.error("The database could not be updated, so this version does not go online. See docs/online.md, “When a migration fails”.");
     process.exitCode = 1;
   }
 }

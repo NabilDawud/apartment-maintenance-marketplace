@@ -1,0 +1,52 @@
+# Put it online with Vercel and Neon
+
+1. Create a PostgreSQL project in Neon and a project in Vercel connected to this repository.
+2. In Vercel, set `DATABASE_URL` (Neon's pooled address), `DATABASE_URL_UNPOOLED` (the direct one, without `-pooler`, for production only), `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` (the public address, also for previews). Logging in works on the addresses of previews too. Give previews a database of their own, so they never touch real data. A preview without these settings shows only the public pages.
+3. Deploy. This also creates the tables.
+4. Once, from your own computer, with `DATABASE_URL` set to Neon's direct address, run `npm run db:seed`.
+
+Vercel's integration for Neon sets both addresses by itself.
+
+## Mail, for “Forgot your password?”
+
+The app sends mail through [Resend](https://resend.com). Without it everything else works, and the login page does not offer a new password.
+
+1. In Resend, add a domain. Use a name of its own under yours, such as `mail.example.com`, so that the mail you already have there is not affected.
+2. Add the records that Resend shows at the company where you manage your domain, and wait until Resend says “Verified”. Leave click tracking off: it would replace the links in the mails.
+3. In Resend, create an API key with “Sending access” for this domain only.
+4. In Vercel, set `RESEND_API_KEY`, and `MAIL_FROM` to an address of that domain, such as `Siyana <no-reply@mail.example.com>`. It has to be exactly the domain you added: otherwise Resend answers 403 and sends nothing. Set both for production only, and deploy again.
+
+When a mail cannot be sent, the visitor does not notice. The reason is in Vercel's log, under “A mail was not sent”.
+
+## New versions change the database by themselves
+
+Vercel runs `vercel-build` instead of `build`. After a production build it applies new migrations with [prisma/deploy.mjs](../prisma/deploy.mjs), and only then the new version goes online. Previews never change a database. When the build or a migration fails, the version before stays online.
+
+So before you merge a migration:
+
+- **The version that is online has to work with it.** It keeps running while the database changes, and it is the one you go back to. Add first, and remove in a later version.
+- **Test it with the data it will meet**, see `tests/integration/migrations.test.ts`.
+- **Does it change or delete data? Make a snapshot first:** in Neon, “Backup & restore”, “Create snapshot”. Nothing here makes a backup. Without a snapshot, Neon's free plan can only go back 6 hours.
+
+## When a migration fails
+
+PostgreSQL undoes the whole migration, so the data is as it was. Prisma remembers the failure and refuses every later deployment. Correct the file, tell Prisma about it from your own computer with `DATABASE_URL` set to the direct address, and deploy again:
+
+```sh
+npx prisma migrate resolve --rolled-back <name of the migration>
+```
+
+## Move a database that is older than the migrations
+
+The first versions created their tables with `prisma db push`, so Prisma does not know that the first migration is already in place. Do this once, before the new version goes online:
+
+1. Make a backup: a branch in Neon, or `pg_dump`.
+2. Mark the first migration as applied:
+
+   ```sh
+   npx prisma migrate resolve --applied 20261224000000_baseline
+   ```
+
+3. Deploy the new version. It applies the rest.
+
+The other migrations also repair rows that earlier bugs left behind: tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.
