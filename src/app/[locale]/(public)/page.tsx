@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { LandingHero } from "@/components/landing/demo";
@@ -8,8 +9,13 @@ import { Logo } from "@/components/shell/logo";
 import { PublicHeader } from "@/components/shell/public-header";
 import { ButtonLink } from "@/components/ui/button";
 import { getViewer } from "@/server/session";
+import { searchable } from "@/server/site";
 
 const roles = ["TENANT", "OWNER", "WORKER"] as const;
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { alternates: await searchable("") };
+}
 
 export default async function LandingPage() {
   const [viewer, { landing }, t, nav, names] = await Promise.all([getViewer(), getMessages(), getTranslations("landing"), getTranslations("nav"), getTranslations("roles")]);

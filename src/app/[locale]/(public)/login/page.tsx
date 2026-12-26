@@ -7,9 +7,10 @@ import { safeReturnPath } from "@/domain/account";
 import { Link, redirect } from "@/i18n/navigation";
 import { canSendMail } from "@/server/mail";
 import { getViewer } from "@/server/session";
+import { searchable } from "@/server/site";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("auth"))("logIn") };
+  return { title: (await getTranslations("auth"))("logIn"), alternates: await searchable("/login") };
 }
 
 export default async function LoginPage({ searchParams }: PageProps<"/[locale]/login">) {

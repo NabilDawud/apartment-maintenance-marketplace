@@ -20,6 +20,11 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  async rewrites() {
+    // An unknown file outside a language, such as "/x.txt", gets our own "not found" page too. Files that exist come first.
+    // All other addresses get a language in src/proxy.ts.
+    return { afterFiles: [{ source: "/:file((?!(?:ar|en|api|_next|_vercel)/).*\\..*)", destination: "/ar/not-found" }] };
+  },
   async headers() {
     return [
       {

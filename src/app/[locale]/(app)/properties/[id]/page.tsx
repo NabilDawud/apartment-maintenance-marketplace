@@ -12,6 +12,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { ActionDialog } from "@/components/ui/dialog";
 import { TextArea, TextField } from "@/components/ui/fields";
 import { Light, Plate } from "@/components/ui/marks";
+import { floorToShow } from "@/domain/floors";
 import { limits } from "@/domain/limits";
 import { isolate, nameIn } from "@/i18n/names";
 import { Link } from "@/i18n/navigation";
@@ -119,6 +120,7 @@ function RequestsLink({ href, light, children }: { href: string; light: LightSta
 async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
   const [t, ui] = await Promise.all([getTranslations("properties"), getTranslations("ui")]);
   const name = { unit: isolate(unit.label) };
+  const floorNumber = unit.floor && floorToShow(unit.floor);
   return (
     <li id={`unit-${unit.id}`} className="grid scroll-mt-24 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-5 gap-y-3 py-5 target:bg-white sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-y-4 xl:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
       <span>
@@ -127,7 +129,7 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
       <div className="min-w-0 max-sm:order-1 max-sm:col-span-full">
         <p className="font-medium">
           {t(unit.type)}
-          {unit.floor && <span className="font-normal text-muted"> ({t("floorValue", { floor: isolate(unit.floor) })})</span>}
+          {unit.floor && <span className="font-normal text-muted"> ({typeof floorNumber !== "number" ? <bdi>{unit.floor}</bdi> : t("floorValue", { floor: isolate(String(floorNumber)) })})</span>}
         </p>
         {unit.otherOwner ? <p className="text-muted">{t("otherOwner", { name: isolate(unit.otherOwner) })}</p> : <Tenancies unit={unit.label} tenancies={unit.tenancies} />}
         {(unit.isAsked || unit.requests.count > 0) && (

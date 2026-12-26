@@ -8,7 +8,7 @@ import { canSendMail } from "@/server/mail";
 import { getViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("auth"))("forgot") };
+  return { title: (await getTranslations("auth"))("forgot"), robots: { index: false } };
 }
 
 export default async function ForgotPasswordPage() {

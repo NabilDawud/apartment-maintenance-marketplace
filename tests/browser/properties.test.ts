@@ -35,6 +35,21 @@ test("a unit cannot be added twice with characters that nobody can see", async (
   await form.getByText(sentence("Already in this building: 2.")).waitFor();
 });
 
+test("floors stand in order however they were typed, and read well with a word and with a number", async () => {
+  const { owner, building, unit, secondUnit } = await home();
+  await db.unit.update({ where: { id: unit.id }, data: { floor: "الطابق الثاني" } });
+  await db.unit.update({ where: { id: secondUnit.id }, data: { floor: "roof" } });
+  const add = (label: string, floor: string) => db.unit.create({ data: { buildingId: building.id, ownerId: owner.id, label, floor, type: "APARTMENT", joinCode: crypto.randomUUID() } });
+  await add("3", "basement 2");
+  await add("4", "first");
+  await add("5", "قبو");
+  const page = await visit(owner, `/properties/${building.id}`);
+  const drawing = await page.getByRole("group", { name: sentence(building.name) }).innerText();
+  expect(drawing.split("\n").filter((line) => /^\d$/.test(line))).toEqual(["2", "1", "4", "5", "3"]);
+  for (const [id, text] of [[unit.id, "(Floor 2)"], [secondUnit.id, "(roof)"]]) await page.locator(`#unit-${id}`).getByText(sentence(text)).waitFor();
+  await page.getByText("(قبو)").waitFor();
+});
+
 test("a unit of another owner is taken back instead of archived, and its owner can give it back", async () => {
   const { owner, building, unit, secondUnit } = await home();
   const landlord = await person("OWNER", "Landlord");

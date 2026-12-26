@@ -4,6 +4,8 @@ A building at dusk. Each unit is a window, and a lit window means that something
 
 The front door stands for the shared parts: the stairs, the roof, the lift. It is lit like a window. In lists, a blue sign with a door takes the place of the unit's number.
 
+Floors are drawn in order, whichever way the owner typed them: "3", "٣", "third", "الثالث", "ground", "أرضي", "B2" or "قبو". `src/domain/floors.ts` knows the words. Anything else, such as "roof", goes on top. Beside the unit, a floor with a number reads "Floor 3", and other words stay as they are.
+
 The same small window marks the state of every request in lists, so the drawing and the lists say the same thing.
 
 ## Light means one thing

@@ -5,9 +5,10 @@ import { RegisterForm } from "@/components/auth/register-form";
 import { loginPath, safeReturnPath } from "@/domain/account";
 import { Link, redirect } from "@/i18n/navigation";
 import { getViewer } from "@/server/session";
+import { searchable } from "@/server/site";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("auth"))("register") };
+  return { title: (await getTranslations("auth"))("register"), alternates: await searchable("/register") };
 }
 
 export default async function RegisterPage({ searchParams }: PageProps<"/[locale]/register">) {

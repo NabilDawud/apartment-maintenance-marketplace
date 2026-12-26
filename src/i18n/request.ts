@@ -1,10 +1,8 @@
-import { hasLocale } from "next-intl";
 import { getRequestConfig } from "next-intl/server";
 import { TIME_ZONE } from "@/domain/dates";
-import { routing } from "./routing";
+import { languageOf } from "./routing";
 
 export default getRequestConfig(async ({ requestLocale }) => {
-  const requested = await requestLocale;
-  const locale = hasLocale(routing.locales, requested) ? requested : routing.defaultLocale;
+  const locale = languageOf(await requestLocale);
   return { locale, timeZone: TIME_ZONE, messages: (await import(`../messages/${locale}.json`)).default };
 });
