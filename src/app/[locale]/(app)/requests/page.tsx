@@ -4,6 +4,7 @@ import { RequestRows } from "@/components/requests/rows";
 import { Empty, Page } from "@/components/shell/page";
 import { Tabs } from "@/components/shell/tabs";
 import { ButtonLink } from "@/components/ui/button";
+import { pageNumber, Pages } from "@/components/ui/pages";
 import { Rows } from "@/components/ui/rows";
 import { isolate } from "@/i18n/names";
 import { placeToFilter } from "@/server/queries/properties";
@@ -16,9 +17,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function RequestsPage({ searchParams }: PageProps<"/[locale]/requests">) {
-  const [viewer, t, ui, query] = await Promise.all([requireViewer(), getTranslations("requests"), getTranslations("ui"), searchParams]);
+  const [viewer, t, query] = await Promise.all([requireViewer(), getTranslations("requests"), searchParams]);
   const finished = query.view === "finished";
-  const page = Math.min(1000, Math.max(1, Number.parseInt(String(query.page), 10) || 1));
+  const page = pageNumber(query.page);
   const only = await placeToFilter(viewer, query);
   const { rows, hasMore } = finished ? await finishedRequests(viewer, page, only?.place) : { rows: await openRequests(viewer, only?.place), hasMore: false };
 
@@ -52,20 +53,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/[locale
       ) : (
         <Empty>{finished ? t("noneFinished") : t(`noneOpen${viewer.role}`)}</Empty>
       )}
-      {(page > 1 || hasMore) && (
-        <nav aria-label={ui("pages")} className="mt-6 flex gap-3">
-          {page > 1 && (
-            <ButtonLink href={link("finished", page - 1)} look="secondary">
-              {ui("previous")}
-            </ButtonLink>
-          )}
-          {hasMore && (
-            <ButtonLink href={link("finished", page + 1)} look="secondary">
-              {ui("next")}
-            </ButtonLink>
-          )}
-        </nav>
-      )}
+      <Pages page={page} hasMore={hasMore} link={(toPage) => link("finished", toPage)} />
     </Page>
   );
 }
