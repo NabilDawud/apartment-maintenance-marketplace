@@ -47,4 +47,13 @@ describe("dates", () => {
     expect(formatDate(date, "ar")).not.toMatch(/[A-Za-z٠-٩]/);
     expect(formatDateTime(date, "en")).toMatch(/28 Dec 2026.*23:59/);
   });
+
+  test("Arabic months are يناير, فبراير and so on", () => {
+    const names = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+    names.forEach((name, month) => {
+      const date = endOfDay(`2026-${String(month + 1).padStart(2, "0")}-05`)!;
+      expect(formatDate(date, "ar")).toBe(`5 ${name} 2026`);
+      expect(formatDateTime(date, "ar")).toContain(name);
+    });
+  });
 });

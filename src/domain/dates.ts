@@ -49,7 +49,8 @@ export function assertUpcoming(day: Date | null, field: string, now = new Date()
 /** Whether a visit day is over. The first version saved the first moment of a day, this one saves the last. */
 export const isDayPassed = (day: Date, now = new Date()) => endOfDay(dateInput(day))! <= now;
 
-const tag = (locale: string) => (locale === "en" ? "en-GB" : "ar-JO-u-nu-latn");
+// Egypt, because Jordan and Palestine write كانون الأول for ديسمبر.
+const tag = (locale: string) => (locale === "en" ? "en-GB" : "ar-EG-u-nu-latn");
 
 const formats = new Map<string, Intl.DateTimeFormat>();
 function format(date: Date, locale: string, options: Intl.DateTimeFormatOptions) {
