@@ -11,6 +11,7 @@ export const openTender = formAction(async (viewer, form) => {
     requestId: form.id("requestId"),
     mode,
     workerIds: mode === "INVITED" ? form.someIds("workerIds") : [],
+    title: form.line("title", limits.requestTitle),
     brief: form.text("brief", limits.brief),
     deadline: form.optionalDate("deadline"),
   });

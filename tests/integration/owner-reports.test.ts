@@ -28,7 +28,7 @@ const report = (owner: Viewer, place: Place, categoryId: string, title = "Broken
   reportAsOwner(owner, { place, categoryId, title, description: "The SECRET light on the stairs is out", urgency: "NORMAL" });
 
 async function choose({ owner, plumber }: Pick<Village, "owner" | "plumber">, requestId: string) {
-  await openTender(owner, { requestId, mode: "INVITED", workerIds: [plumber.id], brief: "One lamp", deadline: days(3) });
+  await openTender(owner, { requestId, mode: "INVITED", workerIds: [plumber.id], title: "Leak", brief: "One lamp", deadline: days(3) });
   const { id: tenderId } = await db.procurement.findFirstOrThrow({ where: { requestId, state: "OPEN" } });
   await submitOffer(plumber, tenderId, offer());
   await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: tenderId } })).id, 1);
@@ -137,7 +137,7 @@ describe("an owner reports a problem in the shared parts of a building", () => {
     const world = await village();
     const { owner, plumber, building, category } = world;
     const { id } = await report(owner, { buildingId: building.id }, category.id);
-    await openTender(owner, { requestId: id, mode: "PUBLIC", workerIds: [], brief: "One lamp", deadline: null });
+    await openTender(owner, { requestId: id, mode: "PUBLIC", workerIds: [], title: "Broken lamp", brief: "One lamp", deadline: null });
     const { id: tenderId } = await db.procurement.findFirstOrThrow({ where: { requestId: id } });
     const before = text([await tendersFor(plumber), await tenderDetails(plumber, tenderId)]);
     expect(before).toContain("Broken lamp");
@@ -161,7 +161,7 @@ describe("an owner reports a problem in the shared parts of a building", () => {
     const { owner, plumber, building, category } = await village();
     const second = await worker(category.id, "Second");
     const { id } = await report(owner, { buildingId: building.id }, category.id);
-    await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [plumber.id], brief: "One lamp", deadline: null });
+    await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [plumber.id], title: "Leak", brief: "One lamp", deadline: null });
     const { id: tenderId } = await db.procurement.findFirstOrThrow({ where: { requestId: id } });
     await submitOffer(plumber, tenderId, offer());
     const { id: offerId } = await db.offer.findFirstOrThrow({ where: { procurementId: tenderId } });

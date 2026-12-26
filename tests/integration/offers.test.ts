@@ -13,16 +13,16 @@ describe("asking for offers", () => {
   test("only approved workers in the right trade can be invited", async () => {
     const { owner, request, category } = await repair();
     const unapproved = await worker(category.id, "New", false);
-    const ask = (workerIds: string[]) => openTender(owner, { requestId: request.id, mode: "INVITED", workerIds, brief: "Leak", deadline: null });
+    const ask = (workerIds: string[]) => openTender(owner, { requestId: request.id, mode: "INVITED", workerIds, title: "Leak", brief: "Leak", deadline: null });
     await refused(ask([unapproved.id]), "WORKER_NOT_AVAILABLE", "workerIds");
-    await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: days(-1) }), "DATE_IN_PAST", "deadline");
-    await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: days(400) }), "DATE_TOO_FAR", "deadline");
+    await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], title: "Leak", brief: "Leak", deadline: days(-1) }), "DATE_IN_PAST", "deadline");
+    await refused(openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], title: "Leak", brief: "Leak", deadline: days(400) }), "DATE_TOO_FAR", "deadline");
     expect(await statusOf(request.id)).toBe("SUBMITTED");
   });
 
   test("two rounds cannot be open at once", async () => {
     const { owner, request, plumber } = await repair("offers");
-    await refused(openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], brief: "Leak", deadline: null }), "TENDER_OPEN");
+    await refused(openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], title: "Leak", brief: "Leak", deadline: null }), "TENDER_OPEN");
     expect(await db.procurement.count({ where: { requestId: request.id } })).toBe(1);
   });
 
@@ -38,7 +38,7 @@ describe("asking for offers", () => {
     await closeTender(owner, tenderId);
     await refused(closeTender(owner, tenderId), "TENDER_CLOSED");
     expect((await tendersFor(third)).fresh).toHaveLength(0);
-    await openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], brief: "Leak", deadline: null });
+    await openTender(owner, { requestId: request.id, mode: "PUBLIC", workerIds: [], title: "Leak", brief: "Leak", deadline: null });
     expect(await db.procurement.count({ where: { requestId: request.id, state: "OPEN" } })).toBe(1);
   });
 
@@ -130,7 +130,7 @@ describe("a worker whose account was switched off", () => {
     expect((await requestDetails(owner, request.id))?.round?.offers[0].isAvailable).toBe(false);
     await refused(awardOffer(owner, offerId, 1), "WORKER_NOT_AVAILABLE");
     await closeTender(owner, tenderId);
-    const invite = { requestId: request.id, brief: "Leak", deadline: null };
+    const invite = { requestId: request.id, title: "Leak", brief: "Leak", deadline: null };
     await refused(openTender(owner, { ...invite, mode: "INVITED", workerIds: [plumber.id] }), "WORKER_NOT_AVAILABLE", "workerIds");
     await openTender(owner, { ...invite, mode: "PUBLIC", workerIds: [] });
     expect((await told(plumber)).filter((key) => key === "tenderInvitationReceived")).toHaveLength(1);

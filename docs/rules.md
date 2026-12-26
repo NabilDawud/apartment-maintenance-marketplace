@@ -27,10 +27,17 @@ The owner can close a request without the tenant's answer after 3 days, or at on
 - A request without a tenant stays that way when somebody moves in later.
 - An owner cancels what an owner reported. Only the report of a tenant can be rejected.
 - The shared parts belong to the owner of the building alone. Owners of single units don't see those requests.
-- When two people handle the requests of a unit, the other one is told about a report.
 - Workers see these requests like all others: the problem and the area first, the address and the owner's name after they are chosen.
 - Before a worker is chosen, only the owner reads the comments of a request without a tenant. After that the worker reads the new ones.
 - The form says when a request for the same place and trade is still open. It can always be sent.
+
+## When two owners handle a unit
+
+The owner of a unit and the owner of its building both handle its requests when “I handle requests for all units” is on. Each of them can take every step of an owner.
+
+- The other one gets a notification, with the name of the person who did it, when one of them reports a problem, rejects, cancels or closes a request, asks for offers or stops them, chooses or replaces a worker, or sends the work back.
+- Each of them can rate the worker once, and reads only their own rating under “Your rating”. Both count in the average.
+- The owner of the building reads on the request whose unit it is.
 
 ## When a worker does not come
 
@@ -55,6 +62,7 @@ The owner can close a request without the tenant's answer after 3 days, or at on
 - Until a worker is chosen, every comment is only for the tenant and the owner. The worker who is chosen later does not see those comments. After that, the tenant and the owner decide for each comment.
 - A building's owner sees requests of units that belong to someone else only when “I handle requests for all units” is on.
 - Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again; one that was sent without a change stays approved.
+- Before asking for offers, the owner checks the title and the description, and can change both. Until a worker is chosen, workers read only these texts, also in notifications. The request itself keeps the words of the person who reported it. When the owner asks again, the form starts with the texts of the last time.
 - An old invitation still opens, and says what happened: another worker was chosen, or the owner stopped. The address and the names stay hidden.
 - Everybody can open the page of a worker who can take jobs. Owners can also open it for a worker who sent them an offer and is being checked again, without the text that nobody has checked yet.
 - Owners and tenants never see a worker's email address.
@@ -74,7 +82,7 @@ Administrators find everybody under "People", by name or email. Every decision i
 
 - In both cases the owners of the running jobs get a notification and can replace the worker. They read that the worker was stopped, not why. The app never ends a job by itself, so a mistake can be undone.
 - A job that was already finished stays with the tenant for the check. If the tenant sends it back and the account is off, it waits for the owner.
-- Lifting a suspension brings the approval back. If the worker had sent a changed profile that nobody has checked, the profile waits for review first.
+- Lifting a suspension brings the approval back. If the worker had sent a changed profile that nobody has checked, the profile waits for review first, and administrators get a notification.
 - A suspension stays when the account is switched off and on again.
 - Switching off the account of an owner or a tenant deletes nothing. The requests of an owner wait until the account is on again. When a tenant does not answer after a repair, the owner can close the request after 3 days as usual.
 - The account of an administrator cannot be switched off, so nobody can lock everyone out.

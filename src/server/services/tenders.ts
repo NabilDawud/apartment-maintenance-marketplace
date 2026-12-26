@@ -1,10 +1,10 @@
 import type { ProcurementMode } from "@prisma/client";
 import { assertUpcoming, isDayPassed } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { assertRole, availableWorker, visibleRequests, type Tx, type Viewer } from "@/server/access";
+import { assertRole, availableWorker, managersOf, visibleRequests, withManagers, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
-import { closeOpenTender, moveRequest, requestFor } from "./requests";
+import { closeOpenTender, moveRequest, requestFor, tellOtherOwner } from "./requests";
 import { holdWorker } from "./workers";
 
 /** Approved workers in this trade. With `ids`, all of them have to qualify. */
@@ -20,7 +20,7 @@ async function qualifiedWorkers(tx: Tx, categoryId: string, ids?: string[]) {
 /** Asks workers for offers: chosen ones, or every approved worker in the trade. */
 export async function openTender(
   viewer: Viewer,
-  input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; brief: string; deadline: Date | null },
+  input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; title: string; brief: string; deadline: Date | null },
 ) {
   assertRole(viewer, "OWNER");
   const { deadline } = input;
@@ -40,6 +40,7 @@ export async function openTender(
           roundNumber: (last._max.roundNumber ?? 0) + 1,
           mode: input.mode,
           state: "OPEN",
+          title: input.title,
           sanitizedBrief: input.brief,
           categorySnapshot: category.code,
           areaSnapshot: request.building.area,
@@ -48,8 +49,9 @@ export async function openTender(
           invitations: { create: workerIds.map((workerId) => ({ workerId })) },
         },
       });
-      await recordEvent(tx, viewer.id, request.id, "TENDER_OPENED");
-      await notify(tx, workerIds, "tenderInvitationReceived", tender.id, { tenderId: tender.id, requestTitle: request.title });
+      const event = await recordEvent(tx, viewer.id, request.id, "TENDER_OPENED");
+      await notify(tx, workerIds, "tenderInvitationReceived", tender.id, { tenderId: tender.id, requestTitle: input.title });
+      await tellOtherOwner(tx, viewer, request, "ASKED", event.id);
     });
   } catch (error) {
     if (isUniqueError(error)) throw new DomainError("TENDER_OPEN");
@@ -61,10 +63,10 @@ async function managedTender(tx: Tx, viewer: Viewer, tenderId: string) {
   assertRole(viewer, "OWNER");
   const tender = await tx.procurement.findFirst({
     where: { id: tenderId, request: visibleRequests(viewer) },
-    include: { request: { select: { id: true, title: true, categoryId: true } }, invitations: { select: { workerId: true } } },
+    include: { request: { select: { id: true, title: true, categoryId: true, ...withManagers } }, invitations: { select: { workerId: true } } },
   });
   if (!tender) throw new DomainError("NOT_FOUND");
-  return tender;
+  return { ...tender, request: { ...tender.request, managers: managersOf(tender.request) }, titleForWorkers: tender.title ?? tender.request.title };
 }
 
 /** Widens an open round: more workers, everyone in the trade, or a new deadline. */
@@ -87,7 +89,7 @@ export async function changeTender(viewer: Viewer, tenderId: string, input: { wo
     const added = wanted.filter((id) => !invited.has(id));
     await tx.tenderInvitation.createMany({ data: added.map((workerId) => ({ procurementId: tenderId, workerId })), skipDuplicates: true });
     await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CHANGED");
-    await notify(tx, added, "tenderInvitationReceived", tenderId, { tenderId, requestTitle: tender.request.title });
+    await notify(tx, added, "tenderInvitationReceived", tenderId, { tenderId, requestTitle: tender.titleForWorkers });
   });
 }
 
@@ -99,8 +101,9 @@ export async function closeTender(viewer: Viewer, tenderId: string) {
     if (!closed) throw new DomainError("TENDER_CLOSED");
     // The search starts again now. Lists show since when a request has been waiting.
     await moveRequest(tx, tender.request.id, ["PROCUREMENT"], "PROCUREMENT");
-    await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CLOSED");
-    await notify(tx, closed.workerIds, "tenderClosed", tenderId, { tenderId, requestTitle: tender.request.title });
+    const event = await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CLOSED");
+    await notify(tx, closed.workerIds, "tenderClosed", tenderId, { tenderId, requestTitle: tender.titleForWorkers });
+    await tellOtherOwner(tx, viewer, tender.request, "STOPPED", event.id);
   });
 }
 
@@ -111,7 +114,7 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
     const now = new Date();
     const offer = await tx.offer.findFirst({
       where: { id: offerId, procurement: { request: visibleRequests(viewer) } },
-      include: { procurement: { select: { requestId: true } } },
+      include: { procurement: { select: { requestId: true, title: true } } },
     });
     if (!offer) throw new DomainError("NOT_FOUND");
     await holdWorker(tx, offer.workerId);
@@ -154,12 +157,13 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
       },
     });
     const params = { requestId: request.id, requestTitle: request.title };
-    await recordEvent(tx, viewer.id, request.id, "WORKER_CHOSEN");
+    const event = await recordEvent(tx, viewer.id, request.id, "WORKER_CHOSEN");
     await notify(tx, offer.workerId, "workOrderAwarded", order.id, params);
     await notify(tx, request.tenants, "workerAssigned", order.id, params);
     await notify(tx, others.map((other) => other.workerId), "offerNotSelected", order.id, {
       tenderId: offer.procurementId,
-      requestTitle: request.title,
+      requestTitle: offer.procurement.title ?? request.title,
     });
+    await tellOtherOwner(tx, viewer, request, "CHOSEN", event.id);
   });
 }

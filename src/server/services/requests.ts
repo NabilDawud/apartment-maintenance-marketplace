@@ -41,6 +41,12 @@ export async function moveRequest(tx: Tx, requestId: string, from: RequestStatus
   if (!count) throw new DomainError("REQUEST_CHANGED");
 }
 
+/** Two owners can handle the requests of a unit. The other one is told what this one decided. */
+export async function tellOtherOwner(tx: Tx, viewer: Viewer, request: { id: string; title: string; managers: string[] }, decision: "ASKED" | "STOPPED" | "CHOSEN" | "REJECTED" | "CLOSED", eventId: string) {
+  const others = request.managers.filter((id) => id !== viewer.id);
+  await notify(tx, others, "otherOwnerDecided", eventId, { requestId: request.id, requestTitle: request.title, actorName: viewer.name, decision });
+}
+
 type Problem = { categoryId: string; title: string; description: string; urgency: Urgency };
 
 async function assertCategory(tx: Tx, categoryId: string) {
@@ -115,7 +121,7 @@ export async function closeOpenTender(tx: Tx, requestId: string, state: "CANCELL
   const { count } = await tx.procurement.updateMany({ where: { id: tender.id, state: "OPEN" }, data: { state, closedAt: new Date() } });
   if (!count) throw new DomainError("REQUEST_CHANGED");
   await tx.offer.updateMany({ where: { procurementId: tender.id, state: "SUBMITTED" }, data: { state: "NOT_SELECTED" } });
-  return { id: tender.id, workerIds: tender.offers.map((offer) => offer.workerId) };
+  return { id: tender.id, title: tender.title, workerIds: tender.offers.map((offer) => offer.workerId) };
 }
 
 /**
@@ -133,7 +139,7 @@ export async function cancelRequest(viewer: Viewer, requestId: string, reason: s
     const tender = await closeOpenTender(tx, requestId, "CANCELLED");
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_CANCELLED", reason);
     const params = { requestId, requestTitle: request.title };
-    if (tender) await notify(tx, tender.workerIds, "tenderClosed", tender.id, { tenderId: tender.id, requestTitle: request.title });
+    if (tender) await notify(tx, tender.workerIds, "tenderClosed", tender.id, { tenderId: tender.id, requestTitle: tender.title ?? request.title });
     const others = [...request.tenants, ...request.managers, ...(request.workOrder ? [request.workOrder.workerId] : [])].filter((id) => id !== viewer.id);
     await notify(tx, others, "requestCancelled", event.id, params);
   });
@@ -148,6 +154,7 @@ export async function rejectRequest(viewer: Viewer, requestId: string, reason: s
     await moveRequest(tx, requestId, ["SUBMITTED"], "REJECTED");
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_REJECTED", reason);
     await notify(tx, request.tenants, "requestRejected", event.id, { requestId, requestTitle: request.title });
+    await tellOtherOwner(tx, viewer, request, "REJECTED", event.id);
   });
 }
 
@@ -170,6 +177,7 @@ export async function closeRequest(viewer: Viewer, requestId: string) {
     const event = await recordEvent(tx, viewer.id, requestId, "REQUEST_CLOSED");
     const people = [...request.tenants, ...(request.workOrder ? [request.workOrder.workerId] : [])];
     await notify(tx, people, "requestClosed", event.id, { requestId, requestTitle: request.title });
+    await tellOtherOwner(tx, viewer, request, "CLOSED", event.id);
   });
 }
 

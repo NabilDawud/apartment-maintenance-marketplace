@@ -424,6 +424,8 @@ model Procurement {
   mode        ProcurementMode
   state       ProcurementState   @default(DRAFT)
 
+  // What workers read before one is chosen, as the owner wrote it.
+  title            String? // Empty in rounds from before owners could change it
   sanitizedBrief   String?
   categorySnapshot String
   areaSnapshot     String
@@ -554,7 +556,7 @@ model WorkOrder {
 
   paymentRecord  PaymentRecord?
   tenantFeedback TenantFeedback?
-  ownerFeedback  OwnerFeedback?
+  ownerFeedback  OwnerFeedback[]
 
   // One job that has not ended per request: partial unique index, see prisma/migrations.
   @@index([requestId])
@@ -638,7 +640,7 @@ model TenantFeedback {
 
 model OwnerFeedback {
   id          String        @id @default(cuid())
-  workOrderId String        @unique
+  workOrderId String
   workOrder   WorkOrder     @relation(fields: [workOrderId], references: [id])
   ownerId     String
   owner       User          @relation(fields: [ownerId], references: [id])
@@ -652,6 +654,8 @@ model OwnerFeedback {
   hiddenAt     DateTime?
   hiddenReason String?
 
+  // Two owners can handle the requests of a unit. Each can rate once.
+  @@unique([workOrderId, ownerId])
   @@index([workerId, createdAt])
 }
 

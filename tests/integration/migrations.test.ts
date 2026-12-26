@@ -17,7 +17,7 @@ test("a request that an earlier version marked as assigned without a worker can 
 
   expect(await statusOf(reported.request.id)).toBe("SUBMITTED");
   expect(await openRequests(reported.owner)).toMatchObject([{ step: "findWorker", mine: true }]);
-  await openTender(reported.owner, { requestId: reported.request.id, mode: "INVITED", workerIds: [reported.plumber.id], brief: "Kitchen sink leak", deadline: days(3) });
+  await openTender(reported.owner, { requestId: reported.request.id, mode: "INVITED", workerIds: [reported.plumber.id], title: "Leak", brief: "Kitchen sink leak", deadline: days(3) });
   // Its offers are still open, so the owner can choose one.
   expect(await statusOf(offered.request.id)).toBe("PROCUREMENT");
   expect(await openRequests(offered.owner)).toMatchObject([{ step: "chooseOffer", mine: true }]);

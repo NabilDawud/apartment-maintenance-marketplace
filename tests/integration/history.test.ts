@@ -36,7 +36,7 @@ describe("the history of a request from before events were recorded", () => {
     const { owner, tenant, plumber, request } = await repair("working");
     await forgetEvents(request.id);
     await takeBackJob(owner, request.id, "He never came back");
-    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], brief: "Kitchen sink leak", deadline: null });
+    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], title: "Leak", brief: "Kitchen sink leak", deadline: null });
     expect(await steps(owner, request.id)).toEqual([
       `REPORTED ${tenant.name}`,
       "TENDER_OPENED -",
@@ -51,7 +51,7 @@ describe("the history of a request from before events were recorded", () => {
     const { owner, tenant, plumber, request, tenderId } = await repair("offers");
     await forgetEvents(request.id);
     await closeTender(owner, tenderId!);
-    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], brief: "Kitchen sink leak", deadline: days(3) });
+    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], title: "Leak", brief: "Kitchen sink leak", deadline: days(3) });
     expect(await steps(owner, request.id)).toEqual([`REPORTED ${tenant.name}`, "TENDER_OPENED -", `TENDER_CLOSED ${owner.name}`, `TENDER_OPENED ${owner.name}`]);
   });
 

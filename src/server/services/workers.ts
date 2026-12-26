@@ -28,6 +28,12 @@ export const lockProfile = (tx: Tx, workerId: string) => tx.$queryRaw`SELECT 1 F
 export const holdWorker = (tx: Tx, workerId: string) =>
   tx.$queryRaw`SELECT 1 FROM "WorkerProfile" JOIN "User" USING ("id") WHERE "id" = ${workerId} FOR SHARE`;
 
+/** Tells every administrator that a profile waits for review. `eventId` names what made it wait. */
+export async function askForReview(tx: Tx, workerName: string, eventId: string) {
+  const admins = await tx.user.findMany({ where: { role: "SUPER_ADMIN", isActive: true }, select: { id: true } });
+  await notify(tx, admins.map((admin) => admin.id), "workerProfileSubmitted", eventId, { actorName: workerName });
+}
+
 /** A changed profile goes to review. Until it is approved again, the worker cannot send offers. Returns whether anything was sent. */
 export async function submitProfile(viewer: Viewer, input: ProfileInput) {
   assertRole(viewer, "WORKER");
@@ -65,8 +71,7 @@ export async function submitProfile(viewer: Viewer, input: ProfileInput) {
         snapshotData: { bio: input.bio, yearsOfExperience: input.yearsOfExperience, categories, areas },
       },
     });
-    const admins = await tx.user.findMany({ where: { role: "SUPER_ADMIN", isActive: true }, select: { id: true } });
-    await notify(tx, admins.map((admin) => admin.id), "workerProfileSubmitted", `${viewer.id}:${revision}`, { actorName: viewer.name });
+    await askForReview(tx, viewer.name, `${viewer.id}:${revision}`);
     return true;
   });
 }
@@ -77,19 +82,21 @@ export type ReviewDecision = Extract<ProfileStatus, "APPROVED" | "CHANGES_REQUES
 export async function reviewProfile(viewer: Viewer, workerId: string, revision: number, decision: ReviewDecision, reason: string | null) {
   assertRole(viewer, "SUPER_ADMIN");
   if (decision !== "APPROVED" && !reason) throw new DomainError("REASON_REQUIRED", "reason");
+  const now = new Date();
   await db.$transaction(async (tx) => {
     const { count } = await tx.workerProfile.updateMany({
       where: { id: workerId, status: "PENDING_REVIEW", submittedRevision: revision },
       data: {
         status: decision,
         ...(decision === "APPROVED" ? { approvedRevision: revision } : {}),
-        decisionTime: new Date(),
+        decisionTime: now,
         decisionReason: reason,
         reviewedById: viewer.id,
       },
     });
     if (!count) throw new DomainError("PROFILE_CHANGED");
     await tx.workerSubmission.updateMany({ where: { workerId, revision }, data: { status: decision, reviewResult: reason } });
-    await notify(tx, workerId, "workerProfileReviewed", `${workerId}:${revision}`, { decision });
+    // With the time: after a suspension, the same version can be decided again.
+    await notify(tx, workerId, "workerProfileReviewed", `${workerId}:${revision}:${now.toISOString()}`, { decision });
   });
 }

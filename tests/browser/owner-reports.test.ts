@@ -55,7 +55,7 @@ test("where nobody lives, the owner checks the repair, sends it back, and closes
   const category = await trade();
   const plumber = await worker(category.id, "Plumber");
   const { id } = await reportAsOwner(owner, { place: { unitId: secondUnit.id }, categoryId: category.id, title: "Cold radiator", description: "It stays cold", urgency: "NORMAL" });
-  await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [plumber.id], brief: "Cold radiator", deadline: null });
+  await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [plumber.id], title: "Cold radiator", brief: "Cold radiator", deadline: null });
   const tender = await db.procurement.findFirstOrThrow({ where: { requestId: id } });
   await submitOffer(plumber, tender.id, offer());
 

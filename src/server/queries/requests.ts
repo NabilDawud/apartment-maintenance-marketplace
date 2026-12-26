@@ -328,11 +328,11 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           label: true,
           type: true,
           floor: true,
-          owner: { select: { name: true } },
+          owner: { select: { id: true, name: true } },
           building: { select: { id: true, name: true, address: true, area: true } },
         },
       },
-      building: { select: { id: true, name: true, address: true, area: true, owner: { select: { name: true } } } },
+      building: { select: { id: true, name: true, address: true, area: true, owner: { select: { id: true, name: true } } } },
       createdById: true,
       tenantId: true,
       creator: { select: { name: true } },
@@ -349,7 +349,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           closedAt: true,
           worker: { select: { status: true, user: { select: { name: true, isActive: true } } } },
           tenantFeedback: { select: { tenantId: true, rating: true, comment: true, hiddenAt: true } },
-          ownerFeedback: { select: { ownerId: true, rating: true, comment: true, hiddenAt: true } },
+          // Two owners can handle a request. Each reads and gives their own rating.
+          ownerFeedback: { where: { ownerId: viewer.id }, select: { rating: true, comment: true, hiddenAt: true } },
         },
       },
     },
@@ -365,7 +366,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
     isOwner ? openRound(viewer, requestId) : null,
     feedOf(viewer, requestId, isWorker ? order.assignedAt : undefined),
     alsoOpen(viewer, row),
-    db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true } }),
+    db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true, title: true, sanitizedBrief: true } }),
     isWorker ? [] : db.workOrder.findMany({ where: { requestId, endedAt: { not: null } }, orderBy: { assignedAt: "asc" }, select: jobTimes }),
   ]);
   const { status } = found;
@@ -383,12 +384,18 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   ];
   const earlier = earlierSteps(isWorker ? steps.filter(({ action }) => jobEvents.includes(action)) : steps, feed);
   const plannedFor = plannedDay(order?.schedule);
+  const owner = (found.unit?.owner ?? found.building!.owner);
+  const lastRound = rounds.at(-1);
   const reported: FeedItem = { kind: "event", id: found.id, at: found.createdAt, author: found.creator.name, action: "REPORTED", reason: null };
 
   return {
     ...row,
     description: found.description,
-    ownerName: (found.unit?.owner ?? found.building!.owner).name,
+    ownerName: owner.name,
+    /** Then the name says nothing new. The owner of the building reads whose unit it is. */
+    ownsPlace: owner.id === viewer.id,
+    /** What workers would read when the owner asks them: the texts of the last round, or those of the request. */
+    forWorkers: isOwner ? { title: lastRound?.title ?? found.title, brief: lastRound?.sanitizedBrief ?? found.description } : null,
     tenant,
     /** Otherwise an owner reported it. */
     isFromTenant,
@@ -419,7 +426,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           notes: order.completionNotes,
           ratings: {
             tenant: ratingFor(order.tenantFeedback, order.tenantFeedback?.tenantId === viewer.id),
-            owner: ratingFor(order.ownerFeedback, order.ownerFeedback?.ownerId === viewer.id),
+            owner: ratingFor(order.ownerFeedback[0], true),
           },
           /** The worker may finish this job, but gets no new ones. Only the owner decides whether that is all right. */
           isSuspended: isOwner && RUNNING.includes(status) && order.worker.status === "SUSPENDED" && order.worker.user.isActive,
@@ -439,7 +446,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       sendBack: (isTenant || (isOwner && tenant !== "here")) && status === "AWAITING_TENANT_CONFIRMATION",
       close: isOwner && (status === "TENANT_CONFIRMED" || canCloseWithoutAnswer(flowOf(found, now), now)),
       rate: Boolean(
-        order && ((isTenant && !order.tenantFeedback && (["TENANT_CONFIRMED", "CLOSED"] as string[]).includes(status)) || (isOwner && !order.ownerFeedback && status === "CLOSED")),
+        order && ((isTenant && !order.tenantFeedback && (["TENANT_CONFIRMED", "CLOSED"] as string[]).includes(status)) || (isOwner && !order.ownerFeedback.length && status === "CLOSED")),
       ),
       comment: viewer.role !== "SUPER_ADMIN",
       /** Without a tenant there is nobody to have a private word with. */
