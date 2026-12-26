@@ -1,4 +1,5 @@
-import type { Page } from "playwright";
+import { setTimeout as wait } from "node:timers/promises";
+import type { Page, Request } from "playwright";
 import { expect, inject, test } from "vitest";
 import ar from "@/messages/ar.json";
 import en from "@/messages/en.json";
@@ -8,6 +9,8 @@ import { person } from "../integration/world";
 import { visit } from "./visit";
 
 let events = 0;
+/** How many questions of a page have no answer yet. */
+const waiting = new WeakMap<Page, number>();
 /** Something happens that this person gets a notification about. */
 const happen = (id: string) => notify(db, id, "commentAdded", `bell-${id}-${++events}`, { requestTitle: `Leak ${events}` });
 
@@ -16,7 +19,20 @@ async function open(path = "/dashboard", options: Parameters<typeof visit>[2] = 
   const viewer = await person("OWNER", "Mona");
   const page = await visit(viewer, path, options);
   let asked = 0;
-  page.on("request", (request) => void (new URL(request.url()).pathname === "/api/unread" && asked++));
+  waiting.set(page, 0);
+  const count = (change: number) => (request: Request) => {
+    if (new URL(request.url()).pathname !== "/api/unread") return;
+    waiting.set(page, waiting.get(page)! + change);
+    if (change > 0) asked++;
+  };
+  page.on("request", count(1));
+  page.on("requestfinished", count(-1));
+  page.on("requestfailed", count(-1));
+  // The server takes its time, as on a slow computer. The clock of the page must not run away from it.
+  await page.route("**/api/unread", async (route) => {
+    await wait(300);
+    await route.continue();
+  });
   await page.clock.install();
   await page.reload({ waitUntil: "networkidle" });
   return { viewer, page, asked: () => asked };
@@ -24,7 +40,17 @@ async function open(path = "/dashboard", options: Parameters<typeof visit>[2] = 
 
 const bell = (page: Page) => page.getByRole("link", { name: new RegExp(`^${en.nav.notifications}`) });
 const number = (page: Page) => bell(page).locator("[aria-hidden]:not(svg)").innerText();
-const minutes = (page: Page, count: number) => page.clock.runFor(count * 60_000);
+
+/** Waits until the page knows the answer to everything it asked for. */
+async function answered(page: Page) {
+  await expect.poll(() => waiting.get(page)).toBe(0);
+  // This answer arrives later than the others, so the page has read those by then.
+  await page.evaluate(() => fetch("/icon.svg").then((response) => response.text()));
+}
+async function minutes(page: Page, count: number) {
+  await answered(page);
+  await page.clock.runFor(count * 60_000);
+}
 
 async function setVisible(page: Page, state: "visible" | "hidden") {
   await page.evaluate((value) => {
@@ -82,10 +108,11 @@ test("after the login has ended, nothing is asked any more and no error appears"
   await db.session.deleteMany({ where: { userId: viewer.id } });
   await minutes(page, 1);
   await expect.poll(asked).toBe(1);
-  await page.waitForLoadState("networkidle");
+  await answered(page);
   await page.keyboard.press("Tab");
   await minutes(page, 3);
   await setVisible(page, "visible");
+  await answered(page);
   expect(asked()).toBe(1);
   expect(await page.getByRole("alert").filter({ hasText: /\S/ }).count()).toBe(0);
   expect(page.url()).toBe(`${inject("appUrl")}/en/dashboard`);
