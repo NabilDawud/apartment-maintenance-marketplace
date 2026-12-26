@@ -18,6 +18,21 @@ The app sends mail through [Resend](https://resend.com). Without it everything e
 
 When a mail cannot be sent, the visitor does not notice. The reason is in Vercel's log, under “A mail was not sent”.
 
+## What the free plans allow
+
+Checked on 26 December 2026. Look now and then how much is used, above all at Neon.
+
+| | Free for a month | Where to see it |
+| --- | --- | --- |
+| Neon | 100 CU-hours: 400 hours with the smallest size, about 13 a day | The project in Neon, “Overview”, “Usage” |
+| Vercel | 1,000,000 function calls, 4 hours of CPU time | The project in Vercel, “Usage” |
+
+**When Neon's hours are used up, the database stops until the next month, and the whole app with it.** What counts is how long the database is awake, not how much it does. It sleeps after 5 minutes without a request.
+
+That is why the bell does not ask for its number all the time. It asks when somebody opens another page or comes back to the tab, and once a minute only while the tab is visible and the person pressed, typed or scrolled in the last 5 minutes. So the database can sleep about 10 minutes after the last person stopped using the app. Keep this in mind for anything else that asks regularly, such as a service that checks whether the site is online. The times are in [bell.ts](../src/components/shell/bell.ts).
+
+Sources: [Neon](https://neon.com/docs/introduction/plans), [Vercel](https://vercel.com/docs/plans/hobby).
+
 ## Checks before a merge
 
 GitHub checks every pull request with [.github/workflows/checks.yml](../.github/workflows/checks.yml): “Code” (lint and types), “Rules and database” and “Browser”. They use new, empty databases and no real settings. Merge only when all three are green. The same commands run on your own computer, see “Commands” in the [README](../README.md#commands).
