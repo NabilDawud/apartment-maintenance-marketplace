@@ -5,6 +5,7 @@ import { RUNNING } from "@/domain/request-flow";
 import { activeJob, assertRole, managersOf, sharedComments, withManagers, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, recordDecision } from "@/server/events";
+import { lockProfile } from "./workers";
 
 const runningJobsOf = (workerId: string) => ({ status: { in: RUNNING }, workOrders: { some: { ...activeJob, workerId } } });
 
@@ -24,11 +25,12 @@ export const canSuspend = (status: ProfileStatus | undefined) => status !== unde
 export async function suspendWorker(viewer: Viewer, workerId: string, reason: string) {
   assertRole(viewer, "SUPER_ADMIN");
   await db.$transaction(async (tx) => {
+    await lockProfile(tx, workerId);
     const profile = await tx.workerProfile.findUnique({ where: { id: workerId }, select: { status: true, currentRevision: true } });
     if (!profile || profile.status === "DRAFT") throw new DomainError("NOT_FOUND");
     if (!canSuspend(profile.status)) throw new DomainError("ALREADY_DECIDED");
-    const { count } = await tx.workerProfile.updateMany({
-      where: { id: workerId, ...profile },
+    await tx.workerProfile.update({
+      where: { id: workerId },
       data: {
         status: "SUSPENDED",
         decisionReason: reason,
@@ -38,7 +40,6 @@ export async function suspendWorker(viewer: Viewer, workerId: string, reason: st
         ...(profile.status === "APPROVED" ? { approvedRevision: profile.currentRevision } : {}),
       },
     });
-    if (!count) throw new DomainError("PROFILE_CHANGED");
     const { id } = await recordDecision(tx, viewer.id, workerId, "WORKER_SUSPENDED", reason);
     await notify(tx, workerId, "workerSuspended", id);
     await tellOwners(tx, workerId, "jobWorkerSuspended", id);
