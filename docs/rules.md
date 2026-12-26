@@ -45,6 +45,7 @@ The owner of a unit and the owner of its building both handle its requests when 
 - When the owner asks every approved worker in a trade, only those who work in that area are asked. Workers there who are approved later see the request too. All others can't see it.
 - When the owner chooses the workers, those from that area come first. The owner can also choose somebody from elsewhere, and reads that they don't work there.
 - A building from before this rule has no area when its city was not a known one. Until its owner chooses one, everyone in the trade is asked. The owner reads that on the page of the building and when they ask for offers.
+- A worker can change their areas at any time, and the change counts at once, without a new check. They see the open requests of a new area right away, but get no notification for those. In an area they leave, the jobs they were asked for and their open offers stay: the owner can choose such an offer, and the worker can change it or take it back.
 - Changing the area of a building also changes who sees its open requests. Workers who were already invited stay invited.
 
 ## When a worker does not come
@@ -69,7 +70,7 @@ The owner of a unit and the owner of its building both handle its requests when 
 
 - Until a worker is chosen, every comment is only for the tenant and the owner. The worker who is chosen later does not see those comments. After that, the tenant and the owner decide for each comment.
 - A building's owner sees requests of units that belong to someone else only when “I handle requests for all units” is on.
-- Workers see and answer open jobs only after an administrator approved their profile. A changed profile is checked again; one that was sent without a change stays approved.
+- Workers see and answer open jobs only after an administrator approved their profile. A change of trades, experience or the text about them is checked again. A change of areas is not, and a profile that was sent without a change stays approved.
 - Before asking for offers, the owner checks the title and the description, and can change both. Until a worker is chosen, workers read only these texts, also in notifications. The request itself keeps the words of the person who reported it. When the owner asks again, the form starts with the texts of the last time.
 - An old invitation still opens, and says what happened: another worker was chosen, or the owner stopped. The address and the names stay hidden.
 - Everybody can open the page of a worker who can take jobs. Owners can also open it for a worker who sent them an offer and is being checked again, without the text that nobody has checked yet.

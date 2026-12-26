@@ -20,10 +20,11 @@ const explained = ["PENDING_REVIEW", "APPROVED", "SUSPENDED"] as const;
 
 export default async function ProfilePage() {
   const viewer = await requireViewer("WORKER");
-  const [t, locale, { profile, categories, areas, record, reviews }] = await Promise.all([getTranslations("profile"), getLocale(), ownProfile(viewer)]);
+  const [t, ui, locale, { profile, categories, areas, record, reviews }] = await Promise.all([getTranslations("profile"), getTranslations("ui"), getLocale(), ownProfile(viewer)]);
   const status = profile?.status ?? "DRAFT";
   const isMyTurn = status === "DRAFT" || status === "CHANGES_REQUESTED" || status === "REJECTED";
   const known = explained.find((item) => item === status);
+  const isChecked = status === "APPROVED" || status === "PENDING_REVIEW";
   const reason = status !== "APPROVED" && profile?.decisionReason;
 
   return (
@@ -46,7 +47,7 @@ export default async function ProfilePage() {
       {status !== "SUSPENDED" && (
         <Panel className="mt-6">
           {status === "APPROVED" && <p className="mb-6 text-muted">{t("again")}</p>}
-          <ActionForm action={submitProfile} keep ask={status === "APPROVED" ? { title: t("againTitle"), text: t("again"), submit: t("send") } : undefined} className="grid gap-7">
+          <ActionForm action={submitProfile} keep ask={status === "APPROVED" ? { title: t("againTitle"), text: t("again"), submit: t("send"), free: ["areaIds"] } : undefined} className="grid gap-7">
             <ChoiceField
               name="categoryIds"
               legend={t("trades")}
@@ -54,7 +55,7 @@ export default async function ProfilePage() {
               defaultValue={profile?.categories.map((item) => item.categoryId)}
               choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} /> }))}
             />
-            <ChoiceField name="areaIds" legend={t("areas")} hint={t("areasHint")} many defaultValue={profile?.serviceAreas.map((item) => item.areaId)} choices={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
+            <ChoiceField name="areaIds" legend={t("areas")} hint={isChecked ? `${t("areasHint")} ${t("areasFree")}` : t("areasHint")} many defaultValue={profile?.serviceAreas.map((item) => item.areaId)} choices={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
             <TextField
               name="yearsOfExperience"
               type="text"
@@ -65,7 +66,7 @@ export default async function ProfilePage() {
               defaultValue={profile?.categories.length ? Math.max(...profile.categories.map((item) => item.yearsOfExperience)) : ""}
             />
             <TextArea name="bio" label={t("bio")} hint={t("bioHint")} optional maxLength={limits.bio} defaultValue={profile?.bio ?? ""} />
-            <SubmitButton className="justify-self-start">{t("send")}</SubmitButton>
+            <SubmitButton className="justify-self-start">{isChecked ? ui("save") : t("send")}</SubmitButton>
           </ActionForm>
         </Panel>
       )}

@@ -45,13 +45,13 @@ export const turnDeviceOff = formAction(async () => {
 });
 
 export const submitProfile = formAction(async (viewer, form) => {
-  const sent = await workers.submitProfile(viewer, {
+  const result = await workers.submitProfile(viewer, {
     categoryIds: form.someIds("categoryIds"),
     areaIds: form.someIds("areaIds"),
     yearsOfExperience: form.integer("yearsOfExperience", 0, 60),
     bio: form.optional("bio", limits.bio),
   });
-  return sent ? "profileSent" : "profileUnchanged";
+  return ({ sent: "profileSent", areas: "areasSaved", unchanged: "profileUnchanged" } as const)[result];
 });
 
 export const reviewProfile = formAction(async (viewer, form) => {

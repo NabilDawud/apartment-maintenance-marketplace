@@ -4,10 +4,11 @@ import { db } from "@/server/db";
 import { openRequests } from "@/server/queries/requests";
 import { tenderDetails, tendersFor } from "@/server/queries/tenders";
 import { ownProfile } from "@/server/queries/workers";
-import { submitOffer } from "@/server/services/offers";
+import { submitOffer, withdrawOffer } from "@/server/services/offers";
 import { createBuilding, updateBuilding } from "@/server/services/properties";
 import { reportAsOwner } from "@/server/services/requests";
-import { changeTender, openTender } from "@/server/services/tenders";
+import { awardOffer, changeTender, openTender } from "@/server/services/tenders";
+import { reviewProfile, submitProfile } from "@/server/services/workers";
 import { offer, person, refused, region, repair, told, worker } from "./world";
 
 const everyone = (requestId: string) => ({ requestId, mode: "PUBLIC" as const, workerIds: [], title: "Leak", brief: "Kitchen sink leak", deadline: null });
@@ -66,6 +67,64 @@ test("it also counts for the shared parts of a building", async () => {
   await openTender(owner, everyone(id));
   const tenderId = await tenderOf(id);
   expect([await sees(plumber, tenderId), await sees(far, tenderId)]).toEqual([[true, true], [false, false]]);
+});
+
+describe("a worker who changes only the areas", () => {
+  const saved = (categoryId: string, ...areaIds: string[]) => ({ bio: "Ten years of plumbing", yearsOfExperience: 10, categoryIds: [categoryId], areaIds });
+  const profileOf = async ({ id }: { id: string }) => {
+    const { serviceAreas, ...profile } = await db.workerProfile.findUniqueOrThrow({ where: { id }, select: { status: true, currentRevision: true, approvedRevision: true, serviceAreas: true } });
+    return { ...profile, areas: serviceAreas.map(({ areaId }) => areaId).sort() };
+  };
+
+  test("stays approved, and sees the open requests of the new area at once", async () => {
+    const { owner, category, far, request } = await twoPlumbers();
+    const boss = await person("SUPER_ADMIN");
+    await openTender(owner, everyone(request.id));
+    const tenderId = await tenderOf(request.id);
+    expect(await sees(far, tenderId)).toEqual([false, false]);
+    const both = [await region(), await region("ELSEWHERE")];
+    expect(await submitProfile(far, saved(category.id, ...both))).toBe("areas");
+    expect(await profileOf(far)).toEqual({ status: "APPROVED", currentRevision: 1, approvedRevision: 1, areas: [...both].sort() });
+    expect(await sees(far, tenderId)).toEqual([true, true]);
+    await submitOffer(far, tenderId, offer());
+    // Nobody is asked to check anything, and the worker gets no notification for what was open before.
+    expect(await db.workerSubmission.count({ where: { workerId: far.id } })).toBe(1);
+    expect(await db.notification.count({ where: { recipientId: boss.id, resourceId: { startsWith: far.id } } })).toBe(0);
+    expect(await told(far)).not.toContain("tenderInvitationReceived");
+    expect(await submitProfile(far, saved(category.id, ...both))).toBe("unchanged");
+  });
+
+  test("can still change an open offer in an area they left, or take it back, and the owner can choose it", async () => {
+    const { owner, category, far, request } = await twoPlumbers();
+    await openTender(owner, everyone(request.id));
+    const tenderId = await tenderOf(request.id);
+    const elsewhere = await region("ELSEWHERE");
+    await submitProfile(far, saved(category.id, await region(), elsewhere));
+    await submitOffer(far, tenderId, offer());
+    await submitProfile(far, saved(category.id, elsewhere));
+    expect((await tendersFor(far)).sent.map(({ id }) => id)).toContain(tenderId);
+    await submitOffer(far, tenderId, offer({ totalAgorot: 9_900 }));
+    await withdrawOffer(far, tenderId);
+    await submitOffer(far, tenderId, offer());
+    const { id, version } = await db.offer.findFirstOrThrow({ where: { workerId: far.id, procurementId: tenderId } });
+    await awardOffer(owner, id, version);
+    expect(await told(far)).toContain("workOrderAwarded");
+  });
+
+  test("does not get past a check: another change with it is checked, and one that waits keeps waiting", async () => {
+    const { category, far } = await twoPlumbers();
+    const boss = await person("SUPER_ADMIN");
+    const [here, elsewhere] = [await region(), await region("ELSEWHERE")];
+    expect(await submitProfile(far, { ...saved(category.id, here), yearsOfExperience: 40 })).toBe("sent");
+    expect(await profileOf(far)).toMatchObject({ status: "PENDING_REVIEW", currentRevision: 2, approvedRevision: 1 });
+    expect(await submitProfile(far, { ...saved(category.id, here, elsewhere), yearsOfExperience: 40 })).toBe("areas");
+    expect(await profileOf(far)).toEqual({ status: "PENDING_REVIEW", currentRevision: 2, approvedRevision: 1, areas: [here, elsewhere].sort() });
+    // The administrator who reads this version can still decide about it.
+    await reviewProfile(boss, far.id, 2, "CHANGES_REQUESTED", "Which licence?");
+    // They asked for something, so whatever is sent next is an answer.
+    expect(await submitProfile(far, { ...saved(category.id, here), yearsOfExperience: 40 })).toBe("sent");
+    await refused(submitProfile(far, { ...saved(category.id, "gone"), yearsOfExperience: 40 }), "INVALID_CHOICE", "areaIds");
+  });
 });
 
 test("the owner hears when nobody in the area can send an offer", async () => {

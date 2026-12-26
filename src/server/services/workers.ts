@@ -9,15 +9,15 @@ export type ProfileInput = { bio: string | null; yearsOfExperience: number; cate
 type Switch = { isActive: boolean };
 type SavedProfile = { status: ProfileStatus; bio: string | null; categories: { categoryId: string; yearsOfExperience: number; category: Switch }[]; serviceAreas: { areaId: string; area: Switch }[] };
 
-/** The same profile again, while it is approved or already waiting for an administrator. The form shows only trades and areas that are switched on. */
-function isRepeated(saved: SavedProfile, input: ProfileInput) {
-  const same = (before: string[], after: string[]) => before.length === after.length && before.every((id) => after.includes(id));
+const same = (before: string[], after: string[]) => before.length === after.length && before.every((id) => after.includes(id));
+
+/** Nothing new for an administrator to read, while the profile is approved or already waiting for one. The form shows only trades that are switched on. */
+function isChecked(saved: SavedProfile, input: ProfileInput) {
   return (
     (saved.status === "APPROVED" || saved.status === "PENDING_REVIEW") &&
     (saved.bio ?? "").replace(/\r\n/g, "\n").trim() === (input.bio ?? "") &&
     Math.max(0, ...saved.categories.map((item) => item.yearsOfExperience)) === input.yearsOfExperience &&
-    same(saved.categories.filter((item) => item.category.isActive).map((item) => item.categoryId), input.categoryIds) &&
-    same(saved.serviceAreas.filter((item) => item.area.isActive).map((item) => item.areaId), input.areaIds)
+    same(saved.categories.filter((item) => item.category.isActive).map((item) => item.categoryId), input.categoryIds)
   );
 }
 
@@ -34,8 +34,11 @@ export async function askForReview(tx: Tx, workerName: string, eventId: string) 
   await notify(tx, admins.map((admin) => admin.id), "workerProfileSubmitted", eventId, { actorName: workerName });
 }
 
-/** A changed profile goes to review. Until it is approved again, the worker cannot send offers. Returns whether anything was sent. */
-export async function submitProfile(viewer: Viewer, input: ProfileInput) {
+/**
+ * A changed profile goes to review. Until it is approved again, the worker cannot send offers.
+ * Where somebody works is no skill to check: when only the areas change, they count at once and everything else stays as it is.
+ */
+export async function submitProfile(viewer: Viewer, input: ProfileInput): Promise<"sent" | "areas" | "unchanged"> {
   assertRole(viewer, "WORKER");
   return db.$transaction(async (tx) => {
     await lockProfile(tx, viewer.id);
@@ -47,7 +50,12 @@ export async function submitProfile(viewer: Viewer, input: ProfileInput) {
     if (categories.length !== input.categoryIds.length) throw new DomainError("INVALID_CHOICE", "categoryIds");
     if (areas.length !== input.areaIds.length) throw new DomainError("INVALID_CHOICE", "areaIds");
     if (current?.status === "SUSPENDED") throw new DomainError("NOT_ALLOWED");
-    if (current && isRepeated(current, input)) return false;
+    const places = areas.map(({ id }) => ({ areaId: id }));
+    if (current && isChecked(current, input)) {
+      if (same(current.serviceAreas.filter((item) => item.area.isActive).map((item) => item.areaId), input.areaIds)) return "unchanged";
+      await tx.workerProfile.update({ where: { id: viewer.id }, data: { serviceAreas: { deleteMany: {}, create: places } } });
+      return "areas";
+    }
     const revision = (current?.currentRevision ?? 0) + 1;
     const data = {
       bio: input.bio,
@@ -59,7 +67,6 @@ export async function submitProfile(viewer: Viewer, input: ProfileInput) {
       decisionReason: null,
     };
     const trades = categories.map(({ id }) => ({ categoryId: id, yearsOfExperience: input.yearsOfExperience }));
-    const places = areas.map(({ id }) => ({ areaId: id }));
     await tx.workerProfile.upsert({
       where: { id: viewer.id },
       create: { id: viewer.id, ...data, categories: { create: trades }, serviceAreas: { create: places } },
@@ -74,7 +81,7 @@ export async function submitProfile(viewer: Viewer, input: ProfileInput) {
       },
     });
     await askForReview(tx, viewer.name, `${viewer.id}:${revision}`);
-    return true;
+    return "sent";
   });
 }
 
