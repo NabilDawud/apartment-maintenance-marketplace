@@ -28,6 +28,8 @@ export const errorCodes = [
   "ALREADY_DECIDED",
   // requests, offers and work
   "REQUEST_CHANGED",
+  "REQUEST_CANCELLED",
+  "ALREADY_CHOSEN",
   "TENDER_OPEN",
   "TENDER_CLOSED",
   "DEADLINE_PASSED",

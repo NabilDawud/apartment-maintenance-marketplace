@@ -55,6 +55,8 @@ export async function submitProfile(viewer: Viewer, input: ProfileInput) {
       submittedRevision: revision,
       submittedAt: new Date(),
       status: "PENDING_REVIEW" as const,
+      // It was about the version before this one.
+      decisionReason: null,
     };
     const trades = categories.map(({ id }) => ({ categoryId: id, yearsOfExperience: input.yearsOfExperience }));
     const places = areas.map(({ id }) => ({ areaId: id }));

@@ -1,10 +1,10 @@
 import type { ProcurementMode } from "@prisma/client";
 import { assertUpcoming, isDayPassed } from "@/domain/dates";
 import { DomainError } from "@/domain/errors";
-import { assertRole, availableWorker, managersOf, visibleRequests, withManagers, type Tx, type Viewer } from "@/server/access";
+import { assertRole, availableWorker, visibleRequests, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
-import { closeOpenTender, moveRequest, requestFor, tellOtherOwner } from "./requests";
+import { closeOpenTender, moveRequest, requestFor, tellOtherOwner, whyNot } from "./requests";
 import { holdWorker } from "./workers";
 
 /** Approved workers in this trade. With `ids`, all of them have to qualify. */
@@ -59,14 +59,15 @@ export async function openTender(
   }
 }
 
+/** An open round of offers, with its request locked. */
 async function managedTender(tx: Tx, viewer: Viewer, tenderId: string) {
   assertRole(viewer, "OWNER");
-  const tender = await tx.procurement.findFirst({
-    where: { id: tenderId, request: visibleRequests(viewer) },
-    include: { request: { select: { id: true, title: true, categoryId: true, ...withManagers } }, invitations: { select: { workerId: true } } },
-  });
-  if (!tender) throw new DomainError("NOT_FOUND");
-  return { ...tender, request: { ...tender.request, managers: managersOf(tender.request) }, titleForWorkers: tender.title ?? tender.request.title };
+  const found = await tx.procurement.findUnique({ where: { id: tenderId }, select: { requestId: true } });
+  if (!found) throw new DomainError("NOT_FOUND");
+  const request = await requestFor(tx, viewer, found.requestId);
+  const tender = await tx.procurement.findUniqueOrThrow({ where: { id: tenderId }, include: { invitations: { select: { workerId: true } } } });
+  if (tender.state !== "OPEN") throw new DomainError(whyNot(request.status, "TENDER_CLOSED"));
+  return { ...tender, request, titleForWorkers: tender.title ?? request.title };
 }
 
 /** Widens an open round: more workers, everyone in the trade, or a new deadline. */
@@ -97,7 +98,7 @@ export async function changeTender(viewer: Viewer, tenderId: string, input: { wo
 export async function closeTender(viewer: Viewer, tenderId: string) {
   await db.$transaction(async (tx) => {
     const tender = await managedTender(tx, viewer, tenderId);
-    const closed = tender.state === "OPEN" && (await closeOpenTender(tx, tender.request.id, "CLOSED_NO_AWARD"));
+    const closed = await closeOpenTender(tx, tender.request.id, "CLOSED_NO_AWARD");
     if (!closed) throw new DomainError("TENDER_CLOSED");
     // The search starts again now. Lists show since when a request has been waiting.
     await moveRequest(tx, tender.request.id, ["PROCUREMENT"], "PROCUREMENT");
@@ -117,6 +118,8 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
       include: { procurement: { select: { requestId: true, title: true } } },
     });
     if (!offer) throw new DomainError("NOT_FOUND");
+    const request = await requestFor(tx, viewer, offer.procurement.requestId);
+    if (request.status !== "PROCUREMENT") throw new DomainError(whyNot(request.status, "TENDER_CLOSED"));
     await holdWorker(tx, offer.workerId);
     if (!(await tx.workerProfile.count({ where: { ...availableWorker, id: offer.workerId } }))) throw new DomainError("WORKER_NOT_AVAILABLE");
 
@@ -136,7 +139,6 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
     const others = await tx.offer.findMany({ where: { procurementId: offer.procurementId, state: "SUBMITTED" }, select: { workerId: true } });
     await tx.offer.updateMany({ where: { procurementId: offer.procurementId, state: "SUBMITTED" }, data: { state: "NOT_SELECTED" } });
 
-    const request = await requestFor(tx, viewer, offer.procurement.requestId);
     await moveRequest(tx, request.id, ["PROCUREMENT"], "ASSIGNED");
     const { building, unit } = request;
     const order = await tx.workOrder.create({

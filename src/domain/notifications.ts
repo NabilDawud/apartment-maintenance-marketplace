@@ -13,6 +13,8 @@ export const notificationKeys = [
   "unitOwnershipRequested",
   "unitOwnershipDecided",
   "unitMoved",
+  "unitGivenBack",
+  "unitTakenBack",
   "unitOwnerChanged",
   "tenderInvitationReceived",
   "tenderClosed",
@@ -65,7 +67,7 @@ export type NotificationParams = {
 const toTender: string[] = ["tenderInvitationReceived", "tenderClosed", "offerNotSelected", "offerOpenAgain", "jobTakenBack"];
 const toRequestById: string[] = ["maintenanceRequestCreated", "workCompletionReady"];
 const toProfile: string[] = ["workerProfileReviewed", "workerSuspended", "workerReinstated"];
-const toProperties: string[] = ["membershipRequested", "membershipDecided", "tenancyEnded", "tenantLeft", "unitOwnershipRequested", "unitOwnershipDecided", "unitMoved", "unitOwnerChanged"];
+const toProperties: string[] = ["membershipRequested", "membershipDecided", "tenancyEnded", "tenantLeft", "unitOwnershipRequested", "unitOwnershipDecided", "unitMoved", "unitGivenBack", "unitTakenBack", "unitOwnerChanged"];
 
 /** The page a notification opens. Older notifications carry less detail, so they fall back to a list. */
 export function notificationPath(key: string, resourceId: string, params: NotificationParams) {

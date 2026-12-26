@@ -55,6 +55,10 @@ export const archiveUnit = formAction(async (viewer, form) => {
   return "unitArchived";
 });
 
+export const returnUnit = formAction(async (viewer, form) => {
+  return (await memberships.returnUnit(viewer, form.id("unitId"))) ? "unitGivenBack" : "unitTakenBack";
+});
+
 export const askToJoin = formAction(async (viewer, form) => {
   await memberships.askToJoin(viewer, form.text("code", limits.code));
   return { code: "joinSent", to: "/properties" };

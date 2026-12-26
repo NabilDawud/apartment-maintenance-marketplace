@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { openRequests, requestDetails } from "@/server/queries/requests";
-import { workerPage } from "@/server/queries/workers";
+import { ownProfile, workerPage } from "@/server/queries/workers";
 import { endTenancy } from "@/server/services/memberships";
 import { openNotification } from "@/server/services/notifications";
 import { cancelRequest, closeRequest, rejectRequest } from "@/server/services/requests";
@@ -173,7 +173,7 @@ describe("rating", () => {
 describe("cancelling and rejecting", () => {
   test("the tenant can cancel until a worker is chosen, the owner until the work is finished", async () => {
     const chosen = await repair("chosen");
-    await refused(cancelRequest(chosen.tenant, chosen.request.id, null), "REQUEST_CHANGED");
+    await refused(cancelRequest(chosen.tenant, chosen.request.id, null), "ALREADY_CHOSEN");
     await refused(cancelRequest(chosen.owner, chosen.request.id, null), "REASON_REQUIRED", "reason");
     await cancelRequest(chosen.owner, chosen.request.id, "The tenant repaired it");
     expect(await told(chosen.plumber)).toContain("requestCancelled");
@@ -254,8 +254,15 @@ describe("the profile of an approved worker", () => {
     const { currentRevision } = await profile();
     expect(await submitProfile(viewer, { ...saved, bio: "The last version" })).toBe(false);
     await reviewProfile(admin, viewer.id, currentRevision, "CHANGES_REQUESTED", "Which licence?");
+    expect((await ownProfile(viewer)).profile).toMatchObject({ status: "CHANGES_REQUESTED", decisionReason: "Which licence?" });
     // The administrator asked for something. Sending the same again is then an answer.
     expect(await submitProfile(viewer, { ...saved, bio: "The last version" })).toBe(true);
+    // The question is answered, so the worker does not read it again.
+    expect((await ownProfile(viewer)).profile).toMatchObject({ status: "PENDING_REVIEW", decisionReason: null });
+    expect(await db.workerProfile.findUniqueOrThrow({ where: { id: viewer.id } })).toMatchObject({ decisionReason: null });
+    // An earlier version of the app kept it.
+    await db.workerProfile.update({ where: { id: viewer.id }, data: { decisionReason: "Which licence?" } });
+    expect((await ownProfile(viewer)).profile).toMatchObject({ decisionReason: null });
   });
 
   test("can be opened by owners who have an offer from the worker, without the text that is still being checked", async () => {

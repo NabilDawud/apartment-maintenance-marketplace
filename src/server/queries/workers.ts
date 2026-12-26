@@ -109,6 +109,8 @@ export async function ownProfile(viewer: Viewer) {
     workerRecords([viewer.id]),
     reviewsOf(viewer.id),
   ]);
+  // Earlier versions of the app kept the reason when the worker had already sent a changed profile.
+  if (profile?.status === "PENDING_REVIEW") profile.decisionReason = null;
   return { profile, categories, areas, record: records.get(viewer.id)!, reviews };
 }
 

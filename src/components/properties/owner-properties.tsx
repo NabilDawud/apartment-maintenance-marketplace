@@ -3,12 +3,13 @@ import { formatDate } from "@/domain/dates";
 import { isolate } from "@/i18n/names";
 import { Link } from "@/i18n/navigation";
 import type { Viewer } from "@/server/access";
-import { withdrawJoinRequest } from "@/server/actions/properties";
+import { returnUnit, withdrawJoinRequest } from "@/server/actions/properties";
 import { joinRequests, ownerBuildings } from "@/server/queries/properties";
 import { Facade } from "../building/facade";
 import { Empty, Page, Section } from "../shell/page";
 import { ActionForm, SubmitButton } from "../ui/action-form";
 import { ButtonLink } from "../ui/button";
+import { ActionDialog } from "../ui/dialog";
 import { Plate } from "../ui/marks";
 import { Rows } from "../ui/rows";
 import { JoinForm } from "./join-form";
@@ -75,6 +76,17 @@ export async function OwnerProperties({ viewer }: { viewer: Viewer }) {
                       </Link>
                     )}
                     {unit.building.canManageUnitRequests && <p className="mt-1 text-sm text-muted">{t("managedByBuilding")}</p>}
+                    <ActionDialog
+                      className="-ms-2"
+                      label={t("giveUnit")}
+                      look="quietDanger"
+                      title={t("giveUnitTitle", { unit: isolate(unit.label) })}
+                      text={t("giveUnitText")}
+                      action={returnUnit}
+                      fields={{ unitId: unit.id }}
+                      submit={t("giveUnit")}
+                      submitLook="danger"
+                    />
                   </div>
                 </div>
                 <UnitCode code={unit.joinCode} unit={unit.label} />

@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, test } from "vitest";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { buildingDetails, joinRequests, ownerBuildings, tenantUnits } from "@/server/queries/properties";
-import { askToJoin, decideMembership, decideOwnership, endTenancy, withdrawJoinRequest } from "@/server/services/memberships";
+import { requestDetails } from "@/server/queries/requests";
+import { askToJoin, decideMembership, decideOwnership, endTenancy, returnUnit, withdrawJoinRequest } from "@/server/services/memberships";
 import { cancelRequest, createRequest } from "@/server/services/requests";
 import { addUnits, archiveBuilding, archiveUnit, createBuilding, updateUnit } from "@/server/services/properties";
 import { home, joinUnit, person, refused, repair, told, trade } from "./world";
@@ -156,6 +157,64 @@ describe("handing a unit to another owner", () => {
     expect(parameters).toMatchObject({ personName: "Samira", unitLabel: unit.label, buildingName: "Olive Tower" });
     expect((await tenantUnits(tenant)).tenancies[0]).toMatchObject({ id: tenancy.id, unit: { owner: { name: "Samira" } } });
     for (const viewer of [neighbour, asking]) expect(await told(viewer)).not.toContain("unitOwnerChanged");
+  });
+});
+
+describe("giving a unit back to the owner of the building", () => {
+  async function handed() {
+    const world = await repair("reported");
+    const landlord = await person("OWNER", "Samira");
+    await askToJoin(landlord, world.unit.joinCode);
+    await decideOwnership(world.owner, (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id } })).id, "APPROVED");
+    return { ...world, landlord };
+  }
+  const news = async (viewer: Viewer, messageKey: string) => (await db.notification.findMany({ where: { recipientId: viewer.id, messageKey }, orderBy: { createdAt: "asc" } })).map(({ parameters }) => parameters);
+  const names = { unitLabel: "1", buildingName: "Olive Tower" };
+
+  test.each(["the owner of the unit", "the owner of the building"])("%s can do it, and the others are told", async (who) => {
+    const { owner, landlord, tenant, tenancy, unit, request } = await handed();
+    const isGiven = who === "the owner of the unit";
+    expect(await returnUnit(isGiven ? landlord : owner, unit.id)).toBe(isGiven);
+
+    expect((await db.unit.findUniqueOrThrow({ where: { id: unit.id } })).ownerId).toBe(owner.id);
+    expect(await news(owner, "unitGivenBack")).toEqual(isGiven ? [{ ...names, actorName: "Samira" }] : []);
+    expect(await news(landlord, "unitTakenBack")).toEqual(isGiven ? [] : [{ ...names, actorName: "Owner" }]);
+    expect(await news(tenant, "unitOwnerChanged")).toEqual([{ ...names, personName: "Samira" }, { ...names, personName: "Owner" }]);
+    // The tenant and the open request stay, and now wait for the owner of the building.
+    expect((await tenantUnits(tenant)).tenancies[0]).toMatchObject({ id: tenancy.id, unit: { owner: { name: "Owner" } } });
+    expect((await ownerBuildings(landlord)).others).toEqual([]);
+    expect(await requestDetails(landlord, request.id)).toBeNull();
+    expect((await requestDetails(owner, request.id))?.can.findWorker).toBe(true);
+    for (const viewer of [owner, landlord]) await refused(returnUnit(viewer, unit.id), viewer === owner ? "ALREADY_DECIDED" : "NOT_FOUND");
+  });
+
+  test("it can happen again, and is announced each time", async () => {
+    const { owner, landlord, unit } = await handed();
+    await returnUnit(owner, unit.id);
+    await askToJoin(landlord, unit.joinCode);
+    await decideOwnership(owner, (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id, state: "PENDING" } })).id, "APPROVED");
+    await returnUnit(owner, unit.id);
+    expect(await news(landlord, "unitTakenBack")).toHaveLength(2);
+  });
+
+  test("nobody else can, and both at the same moment count once", async () => {
+    const { owner, landlord, tenant, unit, secondUnit } = await handed();
+    await refused(returnUnit(await person("OWNER"), unit.id), "NOT_FOUND");
+    await refused(returnUnit(tenant, unit.id), "NOT_ALLOWED");
+    await refused(returnUnit(owner, secondUnit.id), "ALREADY_DECIDED");
+    const results = await Promise.allSettled([returnUnit(owner, unit.id), returnUnit(landlord, unit.id)]);
+    expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(1);
+    expect(await news(tenant, "unitOwnerChanged")).toHaveLength(2);
+  });
+
+  test("then the unit and the building can be archived", async () => {
+    const { owner, building, landlord, secondUnit } = await handed();
+    await askToJoin(landlord, secondUnit.joinCode);
+    await decideOwnership(owner, (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id, state: "PENDING" } })).id, "APPROVED");
+    await refused(archiveUnit(owner, secondUnit.id), "UNIT_IN_USE");
+    await returnUnit(owner, secondUnit.id);
+    await archiveUnit(owner, secondUnit.id);
+    expect((await buildingDetails(owner, building.id))!.units).toHaveLength(1);
   });
 });
 

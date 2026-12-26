@@ -105,6 +105,12 @@ Every unit has its own code. A tenant, or the owner of a single unit, enters the
 
 When the owner of the building gives a unit to another owner, the previous owner gets a notification. The tenants who live there get one with the name of the new owner.
 
+A unit of another owner can go back to the owner of the building:
+
+- The owner of the unit can give it back, and the owner of the building can take it back, for example when the wrong person was approved. Nobody has to agree, but the other one gets a notification with the name of the person who did it. The tenants read who the owner is now.
+- Tenants, open requests and people who are waiting to join stay with the unit. The previous owner no longer sees them.
+- Only after that can the unit, or the whole building, be archived.
+
 ## Moving out
 
 - The tenant leaves the unit, or the owner of the unit ends the tenancy. The question before that names the requests that are still open and says what happens to them.
@@ -128,6 +134,8 @@ When the owner of the building gives a unit to another owner, the previous owner
 - Only offers that can be chosen now count: not expired, and from a worker who can take jobs. When there is none, the owner reads why and what to do. An expired offer is on the worker's list of things to do until they update it.
 - Days for offers and visits lie between today and a year from now. A visit day that has passed is marked, and it does not become the plan of the job.
 - Prices are stored in agorot, as whole numbers. The highest price is one million shekels.
+- When a request is cancelled at the moment its offers are decided, the first of the two counts. The second person reads that the request was cancelled, or that a worker was already chosen.
+- A worker who declined a job can still send an offer until the last day.
 
 ## Names and history
 

@@ -129,11 +129,45 @@ export async function decideOwnership(viewer: Viewer, requestId: string, decisio
       await rejectWaitingOwners(tx, viewer, { id: request.unitId });
       const before = request.unit.ownerId;
       if (before !== viewer.id) await notify(tx, before, "unitMoved", request.id, names);
-      const tenants = await tx.tenancy.findMany({ where: { unitId: request.unitId, endedAt: null }, select: { tenantId: true } });
-      await notify(tx, tenants.map(({ tenantId }) => tenantId), "unitOwnerChanged", request.id, { ...names, personName: request.applicant.name });
+      await tellTenants(tx, request.unit, request.applicant.name, request.id);
     }
     await notify(tx, request.applicantId, "unitOwnershipDecided", request.id, { ...names, decision });
   });
+}
+
+/**
+ * A unit that belongs to somebody else goes back to the owner of the building. Its owner can give it back,
+ * and the owner of the building can take it back, as they can give it to another owner.
+ * Tenants and open requests stay. Returns whether its owner gave it back.
+ */
+export async function returnUnit(viewer: Viewer, unitId: string) {
+  assertRole(viewer, "OWNER");
+  const now = new Date();
+  return db.$transaction(async (tx) => {
+    const unit = await tx.unit.findFirst({
+      where: { id: unitId, archivedAt: null, OR: [{ ownerId: viewer.id }, { building: { ownerId: viewer.id } }] },
+      include: { building: { select: { name: true, ownerId: true, owner: { select: { name: true } } } } },
+    });
+    if (!unit) throw new DomainError("NOT_FOUND");
+    const { ownerId: before, building } = unit;
+    if (before === building.ownerId) throw new DomainError("ALREADY_DECIDED");
+    // Only from the owner on the screen: it may have moved on in the meantime.
+    const { count } = await tx.unit.updateMany({ where: { id: unitId, ownerId: before, archivedAt: null }, data: { ownerId: building.ownerId } });
+    if (!count) throw new DomainError("ALREADY_DECIDED");
+    const eventId = `${unitId}:${now.toISOString()}`;
+    const names = { ...namesOf(unit), actorName: viewer.name };
+    const isGiven = viewer.id === before;
+    if (isGiven) await notify(tx, building.ownerId, "unitGivenBack", eventId, names);
+    else await notify(tx, before, "unitTakenBack", eventId, names);
+    await tellTenants(tx, unit, building.owner.name, eventId);
+    return isGiven;
+  });
+}
+
+/** The people who live in a unit read who its owner is now. */
+async function tellTenants(tx: Tx, unit: { id: string; label: string; building: { name: string } }, personName: string, eventId: string) {
+  const tenants = await tx.tenancy.findMany({ where: { unitId: unit.id, endedAt: null }, select: { tenantId: true } });
+  await notify(tx, tenants.map(({ tenantId }) => tenantId), "unitOwnerChanged", eventId, { ...namesOf(unit), personName });
 }
 
 /** The unit's owner records that a tenant moved out, or the tenant leaves. Open requests stay open, and say so. */

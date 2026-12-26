@@ -30,3 +30,27 @@ test("a unit cannot be added twice with characters that nobody can see", async (
   await add("A03");
   await form.getByText(sentence("Already in this building: A03.")).waitFor();
 });
+
+test("a unit of another owner is taken back instead of archived, and its owner can give it back", async () => {
+  const { owner, building, unit, secondUnit } = await home();
+  const landlord = await person("OWNER", "Landlord");
+  const hand = () => db.unit.updateMany({ where: { id: { in: [unit.id, secondUnit.id] } }, data: { ownerId: landlord.id } });
+  await hand();
+  const page = await visit(owner, `/properties/${building.id}`);
+  const take = page.getByRole("button", { name: sentence("Take back unit 2") });
+  await take.click();
+  const question = page.getByRole("dialog", { name: sentence("Take back unit 2?") });
+  await question.getByText(sentence("The unit moves from the account of Landlord to yours.")).waitFor();
+  expect(await page.getByRole("button", { name: sentence("Archive unit 2") }).count()).toBe(0);
+  await question.getByRole("button", { name: sentence("Take back unit 2") }).click();
+  await page.getByText(en.success.unitTakenBack).waitFor();
+  await page.getByRole("button", { name: sentence("Archive unit 2") }).waitFor();
+  await take.waitFor({ state: "hidden" });
+
+  const giving = await visit(landlord, "/properties");
+  await giving.getByRole("button", { name: en.properties.giveUnit }).click();
+  await giving.getByRole("dialog", { name: sentence("Give unit 1 back?") }).getByRole("button", { name: en.properties.giveUnit }).click();
+  await giving.getByText(en.success.unitGivenBack).waitFor();
+  await giving.getByRole("heading", { name: en.properties.others }).waitFor({ state: "hidden" });
+  expect(await db.unit.count({ where: { buildingId: building.id, ownerId: owner.id } })).toBe(2);
+});
