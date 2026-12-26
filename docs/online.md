@@ -54,6 +54,12 @@ What to know:
 - The app only writes to the services listed in [push.ts](../src/domain/push.ts). When a browser uses another one, the person reads that this browser cannot get notifications.
 - When a device is not reached, Vercel's log says why, under “A device was not reached”. The app does not try again; the notification is in the app in any case.
 
+## Search engines and shared links
+
+- `robots.txt` and `sitemap.xml` name the public pages: the start page, the login and the registration, in both languages. `publicPages` in `src/server/site.ts` is the list. Both need `BETTER_AUTH_URL`.
+- Links to a unit, for a new password and for an email address tell search engines to leave them out.
+- Chats show `public/share-ar.png` or `public/share-en.png` for a shared link, 1200 by 630 pixels, with the title of the page.
+
 ## Checks before a merge
 
 GitHub checks every pull request with [.github/workflows/checks.yml](../.github/workflows/checks.yml): “Code” (lint and types), “Rules and database” and “Browser”. They use new, empty databases and no real settings. Merge only when all three are green. The same commands run on your own computer, see “Commands” in the [README](../README.md#commands).

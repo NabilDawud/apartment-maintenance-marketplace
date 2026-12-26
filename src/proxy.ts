@@ -2,7 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
 import { ADDRESS_HEADER, appPages, loginPath } from "./domain/account";
-import { routing } from "./i18n/routing";
+import { languageOf, routing } from "./i18n/routing";
 
 const chooseLanguage = createMiddleware(routing);
 const appPage = new RegExp(`^/(ar|en)(/(?:${appPages.join("|")})(?:/.*)?)$`);
@@ -20,8 +20,7 @@ export default function proxy(request: NextRequest) {
   const { nextUrl } = request;
   if (isBroken(nextUrl)) {
     // Not a rewrite: Next.js decodes the original address again before it shows a page.
-    const locale = routing.locales.find((language) => language === nextUrl.pathname.split("/")[1]) ?? routing.defaultLocale;
-    return NextResponse.redirect(new URL(`/${locale}/not-found`, request.url));
+    return NextResponse.redirect(new URL(`/${languageOf(nextUrl.pathname.split("/")[1])}/not-found`, request.url));
   }
 
   // Signed-out visitors go to the login page, and from there back to the page they asked for.
@@ -37,6 +36,6 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except the API, Next.js files and files with an extension.
-  matcher: "/((?!api|_next|_vercel|.*\\..*).*)",
+  // Everything except the API, Next.js files and files with an extension. Inside a language there are pages only.
+  matcher: ["/((?!api|_next|_vercel|.*\\..*).*)", "/(ar|en)/:path*"],
 };

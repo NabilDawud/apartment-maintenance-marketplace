@@ -1,4 +1,4 @@
-import { latinDigits } from "./digits";
+import { readFloor } from "./floors";
 
 type UnitInBuilding = { label: string; type: "APARTMENT" | "SHOP"; floor: string | null };
 
@@ -6,15 +6,8 @@ const MAX_COLUMNS = 6;
 /** Unit numbers the way people count: 2 before 10, and "Shop 1" after them. */
 export const compareLabels = new Intl.Collator("en", { numeric: true }).compare;
 
-/** Where a floor stands. People type "3", "٣", "ground" or "أرضي"; anything else, like "roof", goes on top. */
-export function floorNumber(floor: string) {
-  const text = latinDigits(floor).trim().toLowerCase();
-  const number = /-?\d+/.exec(text);
-  if (number) return Number(number[0]);
-  if (/^(g|gf|ground.*|(ال)?[أا]رضي)$/.test(text)) return 0;
-  if (/^(b|basement|(ال)?تسوية)$/.test(text)) return -1;
-  return 1000;
-}
+/** Anything that is not a floor with a number, like "roof", goes on top. */
+const TOP = 1000;
 
 /** Arranges units the way they stand in the building: top floor first, shops at street level. */
 export function arrangeUnits<T extends UnitInBuilding>(units: T[]) {
@@ -25,7 +18,7 @@ export function arrangeUnits<T extends UnitInBuilding>(units: T[]) {
   const byFloor = new Map<number, T[]>();
   for (const unit of homes) {
     if (!unit.floor?.trim()) continue;
-    const floor = floorNumber(unit.floor);
+    const floor = readFloor(unit.floor)?.number ?? TOP;
     byFloor.set(floor, [...(byFloor.get(floor) ?? []), unit]);
   }
   const unknown = homes.filter((unit) => !unit.floor?.trim());
