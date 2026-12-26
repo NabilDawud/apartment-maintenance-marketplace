@@ -29,6 +29,10 @@ test("a unit cannot be added twice with characters that nobody can see", async (
   expect((await db.unit.findMany({ where: { buildingId: building.id }, orderBy: { label: "asc" } })).map(({ label }) => label)).toEqual(["1", "2", "A03", "B1"]);
   await add("A03");
   await form.getByText(sentence("Already in this building: A03.")).waitFor();
+  // With an Arabic keyboard, "2" is "٢".
+  await form.getByLabel(en.properties.labels).fill("٢");
+  await form.getByRole("button", { name: en.properties.addUnits }).click();
+  await form.getByText(sentence("Already in this building: 2.")).waitFor();
 });
 
 test("a unit of another owner is taken back instead of archived, and its owner can give it back", async () => {

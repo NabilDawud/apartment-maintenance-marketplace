@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
 import { dateInput, formatDate } from "@/domain/dates";
+import ar from "@/messages/ar.json";
 import en from "@/messages/en.json";
 import { db } from "@/server/db";
 import { awardOffer } from "@/server/services/tenders";
@@ -51,4 +52,19 @@ test("a visit day that has passed is marked for the owner, the worker, and on th
   expect(await owning.getByText(en.request.dayPassed).count()).toBe(0);
   await working.goto(working.url().replace(/tenders.*/, `requests/${request.id}`));
   await working.getByText(en.request.dayPassed).waitFor();
+});
+
+test("a worker writes a price the way they are used to, and one that could mean two prices is explained", async () => {
+  const { plumber, tenderId } = await repair("offers");
+  const page = await visit(plumber, `/tenders/${tenderId}`, { locale: "ar", width: 390 });
+  const price = page.getByLabel(ar.tenders.total);
+  const send = page.getByRole("button", { name: ar.tenders.send });
+  await page.getByLabel(ar.tenders.scope).fill("تبديل السيفون");
+  await price.fill("1.500");
+  await send.click();
+  await page.getByText(ar.errors.INVALID_PRICE).waitFor();
+  await price.fill("1 500,50 شيكل");
+  await send.click();
+  await page.getByText(ar.success.offerSent).waitFor();
+  expect((await db.offer.findFirstOrThrow({ where: { procurementId: tenderId } })).totalAgorot).toBe(150_050);
 });

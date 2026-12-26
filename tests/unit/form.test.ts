@@ -52,7 +52,16 @@ describe("reading forms", () => {
     // Vowel marks on a letter can be seen.
     expect(name("شِقّة 1")).toBe("شِقّة 1");
     expect(problem(() => name("\u200b\u0650"))).toBe("REQUIRED label");
-    expect(form({ labels: "A03, \u0650A03, A03\u200b, \u200b" }).list("labels", 20)).toEqual(["A03"]);
+    expect(form({ labels: "A03, \u0650A03, A03\u200b, \u200b" }).labels("labels", 20)).toEqual(["A03"]);
+  });
+
+  test("the name of a unit has Latin digits, whatever the keyboard writes", () => {
+    expect(form({ label: "محل ٢" }).label("label", 20)).toBe("محل 2");
+    expect(form({ label: "۱۲" }).label("label", 20)).toBe("12");
+    expect(problem(() => form({ label: " " }).label("label", 20))).toBe("REQUIRED label");
+    expect(form({ labels: "2, ٢، ٣" }).labels("labels", 20)).toEqual(["2", "3"]);
+    // Other texts stay the way they were typed.
+    expect(form({ name: "برج ٢" }).line("name", 20)).toBe("برج ٢");
   });
 
   test("no field keeps characters that the database refuses", () => {
@@ -76,10 +85,10 @@ describe("reading forms", () => {
   });
 
   test("lists accept both commas and new lines, without repeats", () => {
-    expect(form({ labels: "1, 2، 3\n4,, 2 , Shop   A" }).list("labels", 20)).toEqual(["1", "2", "3", "4", "Shop A"]);
-    expect(problem(() => form({ labels: "1, much too long" }).list("labels", 5))).toBe("TOO_LONG labels 5");
-    expect(form({ labels: " , ، " }).list("labels", 20)).toEqual([]);
-    expect(problem(() => form({ labels: " , ، " }).someItems("labels", 20))).toBe("REQUIRED labels");
+    expect(form({ labels: "1, 2، 3\n4,, 2 , Shop   A" }).labels("labels", 20)).toEqual(["1", "2", "3", "4", "Shop A"]);
+    expect(problem(() => form({ labels: "1, much too long" }).labels("labels", 5))).toBe("TOO_LONG labels 5");
+    expect(form({ labels: " , ، " }).labels("labels", 20)).toEqual([]);
+    expect(problem(() => form({ labels: " , ، " }).someLabels("labels", 20))).toBe("REQUIRED labels");
   });
 
   test("a date means the whole day", () => {

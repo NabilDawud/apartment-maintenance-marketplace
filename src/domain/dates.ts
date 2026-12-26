@@ -17,7 +17,9 @@ export function endOfDay(typed: string): Date | null {
   const [year, month, day] = match.slice(1).map(Number);
   const utc = new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
   if (utc.getUTCMonth() !== month - 1 || utc.getUTCDate() !== day) return null;
-  return new Date(utc.getTime() - offsetMinutes(utc) * 60_000);
+  // The difference at that moment itself counts. On the day before the clocks change, it is another one a few hours later.
+  const near = new Date(utc.getTime() - offsetMinutes(utc) * 60_000);
+  return new Date(utc.getTime() - offsetMinutes(near) * 60_000);
 }
 
 const inputFormat = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });

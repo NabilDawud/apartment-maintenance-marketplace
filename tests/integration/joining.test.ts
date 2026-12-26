@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
+import { Form } from "@/server/form";
 import { buildingDetails, joinRequests, ownerBuildings, tenantUnits } from "@/server/queries/properties";
 import { requestDetails } from "@/server/queries/requests";
 import { askToJoin, decideMembership, decideOwnership, endTenancy, returnUnit, withdrawJoinRequest } from "@/server/services/memberships";
@@ -315,4 +316,16 @@ describe("buildings and units", () => {
     await archiveBuilding(owner, building.id);
     expect(await told(late)).toEqual(["membershipDecided"]);
   });
+});
+
+test("“٢” and “2” are the same unit", async () => {
+  const { owner, building, unit } = await home();
+  const typed = (labels: string) => {
+    const data = new FormData();
+    data.set("labels", labels);
+    return { labels: new Form(data).someLabels("labels", 20), type: "APARTMENT" as const, floor: null };
+  };
+  await refused(addUnits(owner, building.id, typed("٢")), "LABEL_TAKEN", "labels");
+  await refused(updateUnit(owner, unit.id, { label: typed("٢").labels[0], type: "APARTMENT", floor: null }), "LABEL_TAKEN", "label");
+  expect(await addUnits(owner, building.id, typed("٣, 3"))).toBe(1);
 });
