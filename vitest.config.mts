@@ -29,6 +29,8 @@ export default defineConfig({
           globalSetup: ["tests/browser/app.ts"],
           testTimeout: 60_000,
           hookTimeout: 60_000,
+          // As long as `visit` gives the page itself. One second, the default, is too short on a slow computer.
+          expect: { poll: { timeout: 10_000 } },
         },
       },
     ],
