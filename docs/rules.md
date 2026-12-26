@@ -43,7 +43,7 @@ The owner of a unit and the owner of its building both handle its requests when 
 
 - The owner chooses the area of a building from the same list in which workers say where they work: North Gaza, Gaza City, Central Gaza or South Gaza. Khan Younis and Rafah belong to the south. The city is written next to it, for the workers to read.
 - When the owner asks every approved worker in a trade, only those who work in that area are asked. Workers there who are approved later see the request too. All others can't see it.
-- When the owner chooses the workers, those from that area come first. The owner can also choose somebody from elsewhere, and reads that they don't work there.
+- When the owner chooses the workers, those from that area come first. The owner can also choose somebody from elsewhere, and reads that they don't work there. In both groups the best rated ones stand first. With more than ten workers, a search by name finds the others, and those who are already chosen stay in sight.
 - A building from before this rule has no area when its city was not a known one. Until its owner chooses one, everyone in the trade is asked. The owner reads that on the page of the building and when they ask for offers.
 - A worker can change their areas at any time, and the change counts at once, without a new check. They see the open requests of a new area right away, but get no notification for those. In an area they leave, the jobs they were asked for and their open offers stay: the owner can choose such an offer, and the worker can change it or take it back.
 - Changing the area of a building also changes who sees its open requests. Workers who were already invited stay invited.

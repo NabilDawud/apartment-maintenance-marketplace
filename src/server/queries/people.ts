@@ -1,14 +1,13 @@
 import type { Prisma, Role } from "@prisma/client";
-import { cleanName } from "@/domain/text";
 import { assertRole, isAvailable, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import type { PersonEvent } from "@/server/events";
 import { canSuspend } from "@/server/services/people";
 import { openRequestsOf } from "./requests";
+import { containing } from "./search";
 import { workerRecords } from "./workers";
 
 const PAGE = 20;
-export const MAX_SEARCH = 100;
 
 /** The lists of people: everyone, one role, or everyone who was suspended or switched off. */
 export const lists = ["all", "TENANT", "OWNER", "WORKER", "stopped"] as const;
@@ -25,11 +24,9 @@ const inList: Record<List, Prisma.UserWhereInput> = {
 /** People whose name or email contains the words, the newest accounts first. */
 export async function listPeople(viewer: Viewer, { search = "", show = "all", page = 1 }: { search?: string; show?: List; page?: number } = {}) {
   assertRole(viewer, "SUPER_ADMIN");
-  // The database reads % and _ as "anything". Somebody who types them means the letters.
-  const contains = cleanName(search).slice(0, MAX_SEARCH).replace(/[\\%_]/g, "\\$&");
-  const words = { contains, mode: "insensitive" } as const;
+  const words = containing(search);
   const found = await db.user.findMany({
-    where: { AND: [{ role: { not: null } }, inList[show], contains ? { OR: [{ name: words }, { email: words }] } : {}] },
+    where: { AND: [{ role: { not: null } }, inList[show], words ? { OR: [{ name: words }, { email: words }] } : {}] },
     select: { id: true, name: true, email: true, role: true, isActive: true, workerProfile: { select: { status: true } } },
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
     skip: (page - 1) * PAGE,

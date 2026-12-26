@@ -44,7 +44,7 @@ describe("suspending a worker", () => {
     const { owner, plumber, category, tenderId, offerId } = await repair("offered");
     await suspendWorker(boss, plumber.id, "Three complaints about unpaid parts");
 
-    expect(await listWorkers(owner, category.id)).toEqual([]);
+    expect((await listWorkers(owner, { categoryId: category.id })).rows).toEqual([]);
     await refused(awardOffer(owner, offerId, 1), "WORKER_NOT_AVAILABLE");
     await refused(submitOffer(plumber, tenderId, offer({ totalAgorot: 9_900 })), "PROFILE_NOT_APPROVED");
     await refused(submitProfile(plumber, { bio: "New", yearsOfExperience: 1, categoryIds: [category.id], areaIds: [(await db.workerServiceArea.findFirstOrThrow({ where: { workerId: plumber.id } })).areaId] }), "NOT_ALLOWED");
@@ -91,7 +91,7 @@ describe("suspending a worker", () => {
     await reinstateWorker(boss, plumber.id);
     expect((await ownProfile(plumber)).profile).toMatchObject({ status: "APPROVED", decisionReason: null });
     expect((await told(plumber)).at(-1)).toBe("workerReinstated");
-    expect(await listWorkers(owner, category.id)).toHaveLength(1);
+    expect((await listWorkers(owner, { categoryId: category.id })).rows).toHaveLength(1);
     await awardOffer(owner, offerId, 1);
   });
 
@@ -157,7 +157,7 @@ describe("switching an account off", () => {
     await switchOff(boss, plumber.id, "Asked for money outside the app");
     expect(await db.session.count({ where: { userId: plumber.id } })).toBe(0);
     expect(await db.session.count({ where: { userId: owner.id } })).toBe(1);
-    expect(await listWorkers(owner, category.id)).toEqual([]);
+    expect((await listWorkers(owner, { categoryId: category.id })).rows).toEqual([]);
     expect(await workerPage(owner, plumber.id)).toBeNull();
     await refused(awardOffer(owner, offerId, 1), "WORKER_NOT_AVAILABLE");
   });
