@@ -30,12 +30,28 @@ const subscriptionHere = async () => (isPossible() ? ((await (await navigator.se
 
 const bytes = (key: string) => Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (letter) => letter.charCodeAt(0));
 
-export type DeviceState = "on" | "off" | "blocked" | "impossible";
+/** `homeScreen`: an iPhone or iPad, where only an app on the home screen can do it. `old`: it is there, but the system is too old. */
+export type DeviceState = "on" | "off" | "blocked" | "blockedApp" | "impossible" | "homeScreen" | "old";
+
+/** On iPhones and iPads: whether the app was opened from the home screen. Null on everything else. */
+function isOnHomeScreen() {
+  const { standalone, userAgent } = navigator as Navigator & { standalone?: boolean };
+  // Every browser there has the same limits. Only Safari surely says how it was opened.
+  return standalone ?? (/iPhone|iPad/.test(userAgent) ? false : null);
+}
+
+/** Why it does not work here. */
+export function obstacle(): DeviceState | null {
+  const home = isOnHomeScreen();
+  if (!isPossible()) return home === null ? "impossible" : home ? "old" : "homeScreen";
+  // An app on the home screen has its own place in the settings of the iPhone.
+  return Notification.permission === "denied" ? (home ? "blockedApp" : "blocked") : null;
+}
 
 /** `saved` is the address that the server has for this login. */
 export async function deviceState(publicKey: string, saved: string | null): Promise<DeviceState> {
-  if (!isPossible()) return "impossible";
-  if (Notification.permission === "denied") return "blocked";
+  const problem = obstacle();
+  if (problem) return problem;
   const subscription = await subscriptionHere();
   // After this installation got new keys, the old address no longer works.
   const key = String(new Uint8Array(subscription?.options.applicationServerKey ?? new ArrayBuffer()));

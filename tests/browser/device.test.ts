@@ -200,6 +200,46 @@ test("a browser that can't do it says so, and administrators are not offered it"
   expect(await admin.getByRole("link", { name: en.device.link }).count()).toBe(0);
 });
 
+/** Reloads the page as an iPhone would show it: in Safari, or as an app on the home screen. */
+async function onIPhone(page: Page, { standalone, canPush }: { standalone: boolean; canPush: boolean }) {
+  await page.context().addInitScript((phone) => {
+    Object.defineProperty(navigator, "standalone", { value: phone.standalone });
+    if (!phone.canPush) delete (window as { PushManager?: unknown }).PushManager;
+  }, { standalone, canPush });
+  await page.reload();
+}
+
+test("on an iPhone, the page explains the way to the home screen", async () => {
+  for (const [locale, { device }] of [["en", en], ["ar", ar]] as const) {
+    const { page } = await open(await person("OWNER"), "/account", { locale });
+    await onIPhone(page, { standalone: false, canPush: false });
+    await page.getByText(device.homeScreen).waitFor();
+    const steps = page.locator("#device li");
+    expect(await steps.allInnerTexts()).toEqual([device.share, device.add, device.open]);
+    expect(await switches(page, device.turnOn).count()).toBe(0);
+    expect(await page.getByText(device.impossible).count()).toBe(0);
+  }
+});
+
+test("in the app on the home screen of an iPhone, it can be turned on", async () => {
+  const owner = await person("OWNER");
+  const { page } = await open(owner);
+  await onIPhone(page, { standalone: true, canPush: true });
+  await turnOn(page);
+  expect(await saved(owner)).toHaveLength(1);
+
+  // When it is blocked there, the way leads through the settings of the iPhone, not of a browser.
+  await page.evaluate(() => localStorage.setItem("test-permission", "denied"));
+  await page.reload();
+  await page.getByText(en.device.blockedApp).waitFor();
+});
+
+test("an iPhone that is too old says so", async () => {
+  const { page } = await open(await person("OWNER"));
+  await onIPhone(page, { standalone: true, canPush: false });
+  await page.getByText(en.device.old).waitFor();
+});
+
 test("when the browser refuses in the middle, a message says so and nothing is saved", async () => {
   const owner = await person("OWNER");
   const { page } = await open(owner);

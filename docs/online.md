@@ -48,7 +48,7 @@ People can turn on important notifications for their phone or computer on the pa
 
 What to know:
 
-- On Android they arrive also when the browser is closed, on a computer only while the browser is running. On iPhones and iPads it does not work yet: they need the app on the home screen, and the app has no manifest for that.
+- On Android they arrive also when the browser is closed, on a computer only while the browser is running. On iPhones and iPads they need iOS 16.4 and the app on the home screen. The page “Account” explains the steps there. That app has its own login, apart from Safari.
 - A device belongs to a login, see [rules.md](rules.md). Devices that no longer exist are removed with the next notification.
 - The first notification can get lost when it is sent in the same second in which somebody turned them on.
 - The app only writes to the services listed in [push.ts](../src/domain/push.ts). When a browser uses another one, the person reads that this browser cannot get notifications.
