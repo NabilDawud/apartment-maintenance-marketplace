@@ -354,6 +354,7 @@ describe("looking somebody up", () => {
       ["ACCOUNT_SWITCHED_ON", null, "Admin"],
       ["ACCOUNT_SWITCHED_OFF", "More complaints", "Admin"],
       ["WORKER_SUSPENDED", "Complaints", "Admin"],
+      ["PROFILE_APPROVED", null, "super_admin"],
     ]);
     expect(await personDetails(boss, "nobody")).toBeNull();
   });

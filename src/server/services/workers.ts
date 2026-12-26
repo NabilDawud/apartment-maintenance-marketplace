@@ -2,7 +2,7 @@ import type { ProfileStatus } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
 import { assertRole, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
-import { notify } from "@/server/events";
+import { notify, recordDecision } from "@/server/events";
 
 export type ProfileInput = { bio: string | null; yearsOfExperience: number; categoryIds: string[]; areaIds: string[] };
 
@@ -105,6 +105,7 @@ export async function reviewProfile(viewer: Viewer, workerId: string, revision: 
     });
     if (!count) throw new DomainError("PROFILE_CHANGED");
     await tx.workerSubmission.updateMany({ where: { workerId, revision }, data: { status: decision, reviewResult: reason } });
+    await recordDecision(tx, viewer.id, workerId, ({ APPROVED: "PROFILE_APPROVED", CHANGES_REQUESTED: "PROFILE_RETURNED", REJECTED: "PROFILE_REJECTED" } as const)[decision], reason);
     // With the time: after a suspension, the same version can be decided again.
     await notify(tx, workerId, "workerProfileReviewed", `${workerId}:${revision}:${now.toISOString()}`, { decision });
   });

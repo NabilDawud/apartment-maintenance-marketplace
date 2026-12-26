@@ -78,7 +78,9 @@ The owner of a unit and the owner of its building both handle its requests when 
 
 ## What administrators can stop
 
-Administrators find everybody under "People", by name or email. Every decision is saved with its date, its author and the reason. Only administrators can open those pages.
+Administrators find everybody under "People", by name or email. Every decision is saved with its date, its author and the reason, also those about a work profile. Only administrators can open those pages.
+
+When a worker who was approved before sends a changed profile, the administrator reads the approved trades, experience and text below the new ones. Areas are not compared, because they need no check. For decisions about profiles from before 28 December 2026, only the last one of each worker is in the history.
 
 | | Suspend a worker | Switch an account off |
 | --- | --- | --- |
