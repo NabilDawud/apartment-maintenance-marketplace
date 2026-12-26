@@ -25,6 +25,8 @@ export const successCodes = [
   "buildingArchived",
   "unitsAdded",
   "unitArchived",
+  "unitGivenBack",
+  "unitTakenBack",
   "joinSent",
   "joinWithdrawn",
   "joinApproved",

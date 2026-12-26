@@ -1,7 +1,7 @@
 import type { CommentAudience, Prisma, RequestStatus, Urgency } from "@prisma/client";
-import { DomainError } from "@/domain/errors";
+import { DomainError, type ErrorCode } from "@/domain/errors";
 import type { Place } from "@/domain/places";
-import { canCloseWithoutAnswer, tenantStateOf } from "@/domain/request-flow";
+import { canCloseWithoutAnswer, RUNNING, tenantStateOf } from "@/domain/request-flow";
 import { activeJob, assertRole, managedUnits, managersOf, visibleRequests, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
@@ -15,8 +15,13 @@ const withPeople = {
   workOrders: { where: activeJob, select: { id: true, workerId: true, completedAt: true } },
 } satisfies Prisma.MaintenanceRequestInclude;
 
-/** Loads a request the person may open. Anything else does not exist for them. */
+/**
+ * Loads a request the person may open, to change something about it. Anything else does not exist for them.
+ * The row stays locked, always before the offers and the worker: so two people who decide at the same moment
+ * wait for each other in turn, and the second one works with what the first one did.
+ */
 export async function requestFor(tx: Tx, viewer: Viewer, requestId: string) {
+  await tx.$queryRaw`SELECT 1 FROM "MaintenanceRequest" WHERE "id" = ${requestId} FOR NO KEY UPDATE`;
   const request = await tx.maintenanceRequest.findFirst({ where: { AND: [{ id: requestId }, visibleRequests(viewer)] }, include: withPeople });
   // A request always has one of the two places.
   const building = request?.unit?.building ?? request?.building;
@@ -32,13 +37,23 @@ export async function requestFor(tx: Tx, viewer: Viewer, requestId: string) {
   };
 }
 
+/** What happened to a request that is no longer looking for a worker. `otherwise` when that is not the reason. */
+export function whyNot(status: RequestStatus, otherwise: ErrorCode): ErrorCode {
+  if (status === "CANCELLED") return "REQUEST_CANCELLED";
+  return RUNNING.includes(status) ? "ALREADY_CHOSEN" : otherwise;
+}
+
 /** Moves a request on, but only from the status the caller expects. */
 export async function moveRequest(tx: Tx, requestId: string, from: RequestStatus[], to: RequestStatus) {
   const { count } = await tx.maintenanceRequest.updateMany({
     where: { id: requestId, status: { in: from } },
     data: { status: to, version: { increment: 1 } },
   });
-  if (!count) throw new DomainError("REQUEST_CHANGED");
+  if (count) return;
+  const { status } = await tx.maintenanceRequest.findUniqueOrThrow({ where: { id: requestId }, select: { status: true } });
+  // Only somebody who expected no worker yet has to read that there is one.
+  const expectsNoWorker = from.includes("PROCUREMENT") && !from.includes("ASSIGNED");
+  throw new DomainError(status === "CANCELLED" || expectsNoWorker ? whyNot(status, "REQUEST_CHANGED") : "REQUEST_CHANGED");
 }
 
 /** Two owners can handle the requests of a unit. The other one is told what this one decided. */

@@ -32,3 +32,17 @@ test("a worker whose profile is checked again reads that, and the owner can stil
   await owning.getByText(en.workers.unavailable).waitFor();
   expect(await owning.getByText("UNCHECKED").count()).toBe(0);
 });
+
+test("a job the worker declined says so, without the light of something that waits, and still takes an offer", async () => {
+  const { plumber, tenderId } = await repair("offers");
+  const page = await visit(plumber, `/tenders/${tenderId}`);
+  await page.getByRole("button", { name: en.tenders.decline }).click();
+  await page.getByText(en.success.tenderDeclined).waitFor();
+  await page.goto(page.url().replace(/\/tenders.*/, `/tenders/${tenderId}`));
+  await page.getByRole("heading", { name: en.tenders.youDeclined }).waitFor();
+  await page.getByText(en.tenders.youDeclinedText).waitFor();
+  expect(await page.getByText(en.home.workerInvitationOpen).count()).toBe(0);
+  expect(await page.locator("main .bg-lamp-wash").count()).toBe(0);
+  await page.getByRole("button", { name: en.tenders.send }).waitFor();
+  expect(await page.getByRole("button", { name: en.tenders.decline }).count()).toBe(0);
+});

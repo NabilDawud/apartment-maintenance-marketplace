@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { Archive, Pencil } from "lucide-react";
+import { Archive, Pencil, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
@@ -15,7 +15,7 @@ import { Light, Plate } from "@/components/ui/marks";
 import { limits } from "@/domain/limits";
 import { isolate } from "@/i18n/names";
 import { Link } from "@/i18n/navigation";
-import { addUnits, archiveBuilding, archiveUnit, updateBuilding, updateUnit } from "@/server/actions/properties";
+import { addUnits, archiveBuilding, archiveUnit, returnUnit, updateBuilding, updateUnit } from "@/server/actions/properties";
 import { buildingDetails, type BuildingDetails, type Light as LightState } from "@/server/queries/properties";
 import { requireViewer } from "@/server/session";
 
@@ -153,22 +153,42 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
           <TextField name="label" label={t("label")} maxLength={limits.unitLabel} defaultValue={unit.label} />
           <UnitTypeAndFloor type={unit.type} floor={unit.floor} />
         </ActionDialog>
-        <ActionDialog
-          label={
-            <>
-              <Archive aria-hidden className="size-5" />
-              <span className="sr-only">{t("archiveUnit", name)}</span>
-            </>
-          }
-          look="quietDanger"
-          className="min-w-11"
-          title={t("archiveUnitTitle", name)}
-          text={t("archiveUnitText")}
-          action={archiveUnit}
-          fields={{ unitId: unit.id }}
-          submit={t("archiveUnit", name)}
-          submitLook="danger"
-        />
+        {/* Only a unit of your own can be archived. */}
+        {unit.otherOwner ? (
+            <ActionDialog
+              label={
+                <>
+                  <Undo2 aria-hidden className="size-5" />
+                  <span className="sr-only">{t("takeUnit", name)}</span>
+                </>
+              }
+              look="quietDanger"
+              className="min-w-11"
+              title={t("takeUnitTitle", name)}
+              text={t("takeUnitText", { name: isolate(unit.otherOwner) })}
+              action={returnUnit}
+              fields={{ unitId: unit.id }}
+              submit={t("takeUnit", name)}
+              submitLook="danger"
+            />
+        ) : (
+            <ActionDialog
+              label={
+                <>
+                  <Archive aria-hidden className="size-5" />
+                  <span className="sr-only">{t("archiveUnit", name)}</span>
+                </>
+              }
+              look="quietDanger"
+              className="min-w-11"
+              title={t("archiveUnitTitle", name)}
+              text={t("archiveUnitText")}
+              action={archiveUnit}
+              fields={{ unitId: unit.id }}
+              submit={t("archiveUnit", name)}
+              submitLook="danger"
+            />
+        )}
       </div>
       {!unit.otherOwner && (
         <div className="max-sm:order-1 max-sm:col-span-full sm:col-start-2 sm:col-end-4 xl:col-start-3 xl:col-end-4 xl:row-start-1">
