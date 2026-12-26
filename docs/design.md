@@ -43,7 +43,7 @@ Numbers are Latin digits in both languages. Dates and prices come from `src/doma
 | Buttons | `Button`, `ButtonLink` in `components/ui/button.tsx`. One `primary` per view |
 | Forms | `ActionForm`, `SubmitButton` and the fields in `components/ui/fields.tsx`. They show errors beside the field, keep what was typed, and ignore a second press |
 | Asking before an action that can't be undone | `ActionDialog` in `components/ui/dialog.tsx` |
-| Lists | `Rows` and `Row` in `components/ui/rows.tsx`, and `Pages` in `components/ui/pages.tsx` for the links to older entries |
+| Lists | `Rows` and `Row` in `components/ui/rows.tsx`, and `Pages` in `components/ui/pages.tsx` for the links between the pages of a long list |
 | A unit's number or the shared parts, a state, a rating | `Plate`, `PlacePlate`, `Light`, `Rating` in `components/ui/marks.tsx` |
 | Buildings | `Facade` for a real one, with `partial` when only some units are known, such as a tenant's. `PlainFacade` for a drawing without names |
 

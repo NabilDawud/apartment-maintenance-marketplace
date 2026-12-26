@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatDate } from "@/domain/dates";
+import { pageOf } from "@/domain/lists";
 import { isolate } from "@/i18n/names";
 import type { Viewer } from "@/server/access";
 import { tenantBuildings, tenantUnits } from "@/server/queries/properties";
@@ -54,14 +55,14 @@ export async function TenantHome({ viewer }: { viewer: Viewer }) {
           {mine.length > 0 && (
             <Section title={t("list")}>
               <Rows strong>
-                <RequestRows rows={mine} />
+                <RequestRows rows={pageOf(mine).rows} />
               </Rows>
             </Section>
           )}
           {rest.length > 0 && (
             <Section title={t("others")}>
               <Rows>
-                <RequestRows rows={rest} />
+                <RequestRows rows={pageOf(rest).rows} />
               </Rows>
             </Section>
           )}

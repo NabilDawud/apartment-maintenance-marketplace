@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
+import { askToJoin, decideMembership, withdrawJoinRequest } from "@/server/services/memberships";
 import { reinstateWorker, suspendWorker, switchOff } from "@/server/services/people";
+import { archiveBuilding, archiveUnit } from "@/server/services/properties";
 import { cancelRequest } from "@/server/services/requests";
 import { awardOffer, changeTender, closeTender } from "@/server/services/tenders";
 import { submitProfile } from "@/server/services/workers";
-import { person, refused, repair, statusOf, told } from "./world";
+import { home, person, refused, repair, statusOf, told } from "./world";
 
 /** Which of the two comes first is up to the database, so each pair runs several times. */
 const TIMES = 10;
@@ -42,6 +44,57 @@ describe("a decision of an administrator holds", () => {
       if (!chosen) expect(outcome(results)).toBe("WORKER_NOT_AVAILABLE");
       expect(await statusOf(request.id)).toBe(chosen ? "ASSIGNED" : "PROCUREMENT");
       expect((await told(owner)).includes(message)).toBe(chosen);
+    }
+  });
+});
+
+describe("a unit that is archived while somebody joins", () => {
+  const codes = (results: PromiseSettledResult<unknown>[]) => results.map((result) => (result.status === "fulfilled" ? "done" : (result.reason.code ?? result.reason)));
+  const emptyHome = async () => {
+    const place = await home();
+    await db.tenancy.updateMany({ where: { unitId: place.unit.id }, data: { endedAt: new Date() } });
+    return place;
+  };
+
+  test.each([
+    ["a tenant asks and the unit goes", "TENANT", (owner: Viewer, place: { unit: { id: string } }) => archiveUnit(owner, place.unit.id)],
+    ["a tenant asks and the building goes", "TENANT", (owner: Viewer, place: { building: { id: string } }) => archiveBuilding(owner, place.building.id)],
+    ["an owner asks and the unit goes", "OWNER", (owner: Viewer, place: { unit: { id: string } }) => archiveUnit(owner, place.unit.id)],
+  ] as const)("%s: nobody waits for an answer that never comes", async (_, role, archive) => {
+    for (let round = 0; round < 2 * TIMES; round++) {
+      const place = await emptyHome();
+      const asking = await person(role);
+      const results = codes(await Promise.allSettled([askToJoin(asking, place.unit.joinCode), archive(place.owner, place)]));
+      expect([["done", "done"], ["CODE_NOT_FOUND", "done"]]).toContainEqual(results);
+      const open = { where: { unitId: place.unit.id, state: "PENDING" as const } };
+      expect((await db.membershipRequest.count(open)) + (await db.unitOwnershipRequest.count(open))).toBe(0);
+      // Who asked just before reads the answer.
+      expect(await told(asking)).toEqual(results[0] === "done" ? [role === "TENANT" ? "membershipDecided" : "unitOwnershipDecided"] : []);
+    }
+  });
+
+  test("a tenant is approved: they live there, or the unit is gone", async () => {
+    for (let round = 0; round < 2 * TIMES; round++) {
+      const { owner, unit } = await emptyHome();
+      const tenant = await person("TENANT");
+      await askToJoin(tenant, unit.joinCode);
+      const { id } = await db.membershipRequest.findFirstOrThrow({ where: { tenantId: tenant.id } });
+      const results = codes(await Promise.allSettled([decideMembership(owner, id, "APPROVED"), archiveUnit(owner, unit.id)]));
+      expect([["done", "UNIT_IN_USE"], ["ALREADY_DECIDED", "done"]]).toContainEqual(results);
+      expect(await db.tenancy.count({ where: { unitId: unit.id, endedAt: null } })).toBe(results[0] === "done" ? 1 : 0);
+    }
+  });
+
+  test("a tenant takes the request back: they read no answer to it", async () => {
+    for (let round = 0; round < 2 * TIMES; round++) {
+      const { owner, unit } = await emptyHome();
+      const tenant = await person("TENANT");
+      await askToJoin(tenant, unit.joinCode);
+      const { id } = await db.membershipRequest.findFirstOrThrow({ where: { tenantId: tenant.id } });
+      const results = codes(await Promise.allSettled([withdrawJoinRequest(tenant, id), archiveUnit(owner, unit.id)]));
+      expect([["done", "done"], ["ALREADY_DECIDED", "done"]]).toContainEqual(results);
+      expect((await db.membershipRequest.findUniqueOrThrow({ where: { id } })).state).toBe(results[0] === "done" ? "WITHDRAWN" : "REJECTED");
+      expect(await told(tenant)).toEqual(results[0] === "done" ? [] : ["membershipDecided"]);
     }
   });
 });

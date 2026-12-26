@@ -17,6 +17,7 @@ export const notificationKeys = [
   "unitTakenBack",
   "unitOwnerChanged",
   "tenderInvitationReceived",
+  "tenderDeadlineChanged",
   "tenderClosed",
   "workerOfferSubmitted",
   "workerOfferUpdated",
@@ -60,11 +61,13 @@ export type NotificationParams = {
   buildingName?: string;
   decision?: string;
   rating?: number;
+  /** A day the text names, as an ISO date. */
+  day?: string;
   /** What an administrator wrote. */
   reason?: string;
 };
 
-const toTender: string[] = ["tenderInvitationReceived", "tenderClosed", "offerNotSelected", "offerOpenAgain", "jobTakenBack"];
+const toTender: string[] = ["tenderInvitationReceived", "tenderDeadlineChanged", "tenderClosed", "offerNotSelected", "offerOpenAgain", "jobTakenBack"];
 const toRequestById: string[] = ["maintenanceRequestCreated", "workCompletionReady"];
 const toProfile: string[] = ["workerProfileReviewed", "workerSuspended", "workerReinstated"];
 const toProperties: string[] = ["membershipRequested", "membershipDecided", "tenancyEnded", "tenantLeft", "unitOwnershipRequested", "unitOwnershipDecided", "unitMoved", "unitGivenBack", "unitTakenBack", "unitOwnerChanged"];

@@ -4,6 +4,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { getLocale } from "next-intl/server";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { ADDRESS_HEADER, loginPath } from "@/domain/account";
 import { redirect } from "@/i18n/navigation";
 import type { Viewer } from "./access";
 
@@ -20,10 +21,10 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   return { id, name, email, role: role as Role };
 });
 
-/** For pages. Signed-out visitors go to the login page; other roles get "page not found". */
+/** For pages. Signed-out visitors go to the login page, and from there back to this page; other roles get "page not found". */
 export async function requireViewer(...roles: Role[]): Promise<Viewer> {
   const viewer = await getViewer();
-  if (!viewer) return redirect({ href: "/login", locale: await getLocale() });
+  if (!viewer) return redirect({ href: loginPath((await headers()).get(ADDRESS_HEADER)), locale: await getLocale() });
   if (roles.length && !roles.includes(viewer.role)) notFound();
   return viewer;
 }

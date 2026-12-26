@@ -1,5 +1,6 @@
 import type { Prisma, RequestStatus } from "@prisma/client";
 import { isDayPassed } from "@/domain/dates";
+import { PAGE_ROWS, pageOf } from "@/domain/lists";
 import { placeValue, type Place } from "@/domain/places";
 import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, RUNNING, tenantStateOf, type FlowState } from "@/domain/request-flow";
 import { activeJob, assertRole, availableWorker, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
@@ -108,11 +109,31 @@ function toRow(viewer: Viewer, row: Row, now: Date) {
 export type RequestRow = ReturnType<typeof toRow>;
 
 const byAttention = (a: RequestRow, b: RequestRow) =>
-  Number(b.mine) - Number(a.mine) || Number(b.urgency === "URGENT") - Number(a.urgency === "URGENT") || b.updatedAt.getTime() - a.updatedAt.getTime();
+  Number(b.mine) - Number(a.mine) || Number(b.urgency === "URGENT") - Number(a.urgency === "URGENT") || b.updatedAt.getTime() - a.updatedAt.getTime() || (a.id < b.id ? -1 : 1);
 
-/** Requests that are not finished: first those waiting for this person, then urgent ones, then the latest. */
+// Several can be saved at the same moment. The id keeps their order, so that no page repeats or skips one.
+const latest = [{ updatedAt: "desc" }, { id: "asc" }] satisfies Prisma.MaintenanceRequestOrderByWithRelationInput[];
+
+const isUnfinished = { status: { notIn: FINISHED } } satisfies Prisma.MaintenanceRequestWhereInput;
+
+/** All requests that are not finished: first those waiting for this person, then urgent ones, then the latest. */
 export async function openRequests(viewer: Viewer, place?: Place) {
   return openRows(viewer, place ?? {});
+}
+
+/** One page of these requests. */
+export async function openPage(viewer: Viewer, page = 1, place?: Place) {
+  if (viewer.role !== "SUPER_ADMIN") return pageOf(await openRequests(viewer, place), page);
+  // Nothing waits for administrators, so the database can sort. They see every building, too many to load for one page.
+  const now = new Date();
+  const rows = await db.maintenanceRequest.findMany({
+    where: { AND: [isUnfinished, place ?? {}] },
+    select: rowSelect,
+    orderBy: [{ urgency: "desc" }, ...latest],
+    skip: (page - 1) * PAGE_ROWS,
+    take: PAGE_ROWS + 1,
+  });
+  return { rows: rows.slice(0, PAGE_ROWS).map((row) => toRow(viewer, row, now)), hasMore: rows.length > PAGE_ROWS };
 }
 
 /** For administrators: the open requests that somebody else is part of. */
@@ -124,10 +145,8 @@ export async function openRequestsOf(viewer: Viewer, person: Viewer) {
 async function openRows(viewer: Viewer, only: Prisma.MaintenanceRequestWhereInput) {
   const now = new Date();
   const rows = await db.maintenanceRequest.findMany({
-    where: { AND: [visibleRequests(viewer), { status: { notIn: FINISHED } }, only] },
+    where: { AND: [visibleRequests(viewer), isUnfinished, only] },
     select: rowSelect,
-    orderBy: { updatedAt: "desc" },
-    take: 200,
   });
   return rows.map((row) => toRow(viewer, row, now)).sort(byAttention);
 }
@@ -137,7 +156,7 @@ export async function finishedRequests(viewer: Viewer, page = 1, place?: Place) 
   const rows = await db.maintenanceRequest.findMany({
     where: { AND: [visibleRequests(viewer), { status: { in: FINISHED } }, place ?? {}] },
     select: rowSelect,
-    orderBy: { updatedAt: "desc" },
+    orderBy: latest,
     skip: (page - 1) * PAGE,
     take: PAGE + 1,
   });

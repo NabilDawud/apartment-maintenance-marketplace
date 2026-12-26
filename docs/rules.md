@@ -103,6 +103,8 @@ Administrators find everybody under "People", by name or email. Every decision i
 
 Every unit has its own code. A tenant, or the owner of a single unit, enters the code or opens the link with it. The owner of the unit approves tenants; the owner of the building approves unit owners. A code alone opens nothing.
 
+The request of somebody whose account is switched off can't be approved. It is not on the owner's list and lights no window until the account is on again.
+
 When the owner of the building gives a unit to another owner, the previous owner gets a notification. The tenants who live there get one with the name of the new owner.
 
 A unit of another owner can go back to the owner of the building:
@@ -125,6 +127,7 @@ A unit of another owner can go back to the owner of the building:
 
 - A unit with a tenant or an open request cannot be archived. The same goes for a building with such a unit, with an open request for its shared parts, or with units that belong to someone else.
 - Archiving deletes nothing: finished requests stay readable. People still waiting to join get an answer.
+- A request to join that arrives while the unit is being archived gets an answer too, or the person reads that the code is not valid. When a tenant is approved at that moment, either they live there and the unit stays, or the unit is archived and they are rejected.
 - Adding a unit with the name of an archived one brings the archived unit back, with a new code.
 
 ## Offers
@@ -135,6 +138,7 @@ A unit of another owner can go back to the owner of the building:
 - Days for offers and visits lie between today and a year from now. A visit day that has passed is marked, and it does not become the plan of the job.
 - Prices are stored in agorot, as whole numbers. The highest price is one million shekels.
 - When a request is cancelled at the moment its offers are decided, the first of the two counts. The second person reads that the request was cancelled, or that a worker was already chosen.
+- When the owner changes the last day for offers, workers who were asked and have not declined get a notification with the new day, and so do those who sent an offer. Saving without a change tells nobody and adds nothing to the history.
 - A worker who declined a job can still send an offer until the last day.
 
 ## Names and history

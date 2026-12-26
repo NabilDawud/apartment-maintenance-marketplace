@@ -22,9 +22,9 @@
     "otherLanguage": "English",
     "urgent": "عاجل",
     "charactersLeft": "الأحرف المتبقية: {count}",
-    "previous": "الأحدث",
+    "previous": "الصفحة السابقة",
     "pages": "صفحات أخرى",
-    "next": "الأقدم"
+    "next": "الصفحة التالية"
   },
   "roles": { "OWNER": "مالك", "TENANT": "مستأجر", "WORKER": "فني", "SUPER_ADMIN": "مشرف" },
   "nav": {
@@ -690,6 +690,7 @@
       "unitTakenBack": "استعاد مالك البناية وحدة من حسابك",
       "unitOwnerChanged": "انتقلت ملكية وحدتك إلى {name}",
       "tenderInvitationReceived": "يمكنك إرسال عرض لعمل جديد",
+      "tenderDeadlineChanged": "{decision, select, NONE {لم يعد لاستقبال العروض موعد نهائي} other {أصبح آخر يوم لاستقبال العروض {day}}}",
       "tenderClosed": "أوقف المالك استقبال العروض",
       "workerOfferSubmitted": "وصل عرض جديد",
       "workerOfferUpdated": "تغيّر عرض أحد الفنيين",
@@ -884,6 +885,7 @@
   },
   "success": {
     "saved": "حُفظت التغييرات",
+    "unchanged": "لم يتغيّر شيء",
     "requestSent": "أُرسل البلاغ إلى المالك",
     "requestCancelled": "أُلغي الطلب",
     "requestRejected": "رُفض الطلب",
@@ -954,6 +956,7 @@
     "ALREADY_OWNER": "هذه الوحدة في حسابك بالفعل.",
     "ALREADY_ASKED": "سبق أن أرسلت طلبًا لهذه الوحدة، ولم يصل الرد بعد.",
     "ALREADY_DECIDED": "سبق اتخاذ القرار. تعرض الصفحة النتيجة الآن.",
+    "PERSON_SWITCHED_OFF": "حساب هذا الشخص موقوف، فلا يمكنك الموافقة على الطلب الآن. سيعود الطلب عند تفعيل الحساب.",
     "REQUEST_CHANGED": "تغيّر هذا الطلب في هذه الأثناء. تعرض الصفحة آخر حالة الآن.",
     "REQUEST_CANCELLED": "أُلغي هذا الطلب. تعرض الصفحة آخر حالة الآن.",
     "ALREADY_CHOSEN": "سبق اختيار فني لهذا الطلب. تعرض الصفحة آخر حالة الآن.",

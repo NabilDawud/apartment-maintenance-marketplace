@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { PAGE_ROWS } from "@/domain/lists";
 import { Skyline } from "../building/skyline";
+import { ButtonLink } from "../ui/button";
 
 /** The top of the home page: how much waits for you, and the building where it waits. */
 export function HomeBand({ title, text, children, scene }: { title: string; text?: ReactNode; children?: ReactNode; scene: ReactNode }) {
@@ -20,4 +22,14 @@ export function HomeBand({ title, text, children, scene }: { title: string; text
 
 export function HomeContent({ children }: { children: ReactNode }) {
   return <div className="mx-auto w-full max-w-6xl px-5 pb-16 pt-10 sm:px-8">{children}</div>;
+}
+
+/** Under a list that is too long for the home page: the way to all of it, and how many there are. */
+export function RestLink({ of, href, children }: { of: unknown[]; href: string; children: ReactNode }) {
+  if (of.length <= PAGE_ROWS) return null;
+  return (
+    <ButtonLink href={href} look="quiet" className="mt-3 -ms-2">
+      {children} ({of.length})
+    </ButtonLink>
+  );
 }

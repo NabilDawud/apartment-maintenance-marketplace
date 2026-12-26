@@ -1,5 +1,6 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatDate } from "@/domain/dates";
+import { pageOf } from "@/domain/lists";
 import { isolate } from "@/i18n/names";
 import type { Viewer } from "@/server/access";
 import { hasTenants, joinRequests, ownerBuildings } from "@/server/queries/properties";
@@ -10,7 +11,7 @@ import { RequestRows } from "../requests/rows";
 import { Section } from "../shell/page";
 import { ButtonLink } from "../ui/button";
 import { Rows } from "../ui/rows";
-import { HomeBand, HomeContent } from "./band";
+import { HomeBand, HomeContent, RestLink } from "./band";
 import { Street } from "./street";
 
 export async function OwnerHome({ viewer }: { viewer: Viewer }) {
@@ -82,8 +83,11 @@ export async function OwnerHome({ viewer }: { viewer: Viewer }) {
             <Section title={t("list")}>
               <Rows strong>
                 <JoinRequestRows requests={joins.incoming} />
-                <RequestRows rows={mine} />
+                <RequestRows rows={pageOf(mine).rows} />
               </Rows>
+              <RestLink of={mine} href="/requests">
+                {t("all")}
+              </RestLink>
             </Section>
           )}
           {rest.length > 0 && (

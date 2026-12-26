@@ -26,6 +26,7 @@ export const errorCodes = [
   "ALREADY_OWNER",
   "ALREADY_ASKED",
   "ALREADY_DECIDED",
+  "PERSON_SWITCHED_OFF",
   // requests, offers and work
   "REQUEST_CHANGED",
   "REQUEST_CANCELLED",

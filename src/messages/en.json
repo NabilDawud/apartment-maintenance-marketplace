@@ -22,9 +22,9 @@
     "otherLanguage": "العربية",
     "urgent": "Urgent",
     "charactersLeft": "{count} characters left",
-    "previous": "Newer",
+    "previous": "Previous page",
     "pages": "More pages",
-    "next": "Older"
+    "next": "Next page"
   },
   "roles": { "OWNER": "Owner", "TENANT": "Tenant", "WORKER": "Worker", "SUPER_ADMIN": "Administrator" },
   "nav": {
@@ -690,6 +690,7 @@
       "unitTakenBack": "The building owner took a unit back from your account",
       "unitOwnerChanged": "Your unit now belongs to {name}",
       "tenderInvitationReceived": "You can send an offer for a job",
+      "tenderDeadlineChanged": "{decision, select, NONE {There is no last day for offers any more} other {The last day for offers is now {day}}}",
       "tenderClosed": "The owner stopped taking offers",
       "workerOfferSubmitted": "A new offer arrived",
       "workerOfferUpdated": "A worker changed their offer",
@@ -884,6 +885,7 @@
   },
   "success": {
     "saved": "Changes saved",
+    "unchanged": "Nothing has changed",
     "requestSent": "Report sent. The owner was told",
     "requestCancelled": "Request cancelled",
     "requestRejected": "Request rejected",
@@ -954,6 +956,7 @@
     "ALREADY_OWNER": "This unit is already in your account.",
     "ALREADY_ASKED": "You already sent a request for this unit. The owner has not answered yet.",
     "ALREADY_DECIDED": "This was already decided. The page now shows the result.",
+    "PERSON_SWITCHED_OFF": "This person’s account is switched off, so you can’t approve the request now. It comes back when the account is on again.",
     "REQUEST_CHANGED": "Someone else changed this request in the meantime. The page now shows the latest state.",
     "REQUEST_CANCELLED": "This request was cancelled. The page now shows the latest state.",
     "ALREADY_CHOSEN": "A worker was already chosen for this request. The page now shows the latest state.",

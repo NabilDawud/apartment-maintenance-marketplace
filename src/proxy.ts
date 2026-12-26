@@ -1,10 +1,11 @@
 import { getSessionCookie } from "better-auth/cookies";
 import createMiddleware from "next-intl/middleware";
 import { NextResponse, type NextRequest } from "next/server";
+import { ADDRESS_HEADER, appPages, loginPath } from "./domain/account";
 import { routing } from "./i18n/routing";
 
 const chooseLanguage = createMiddleware(routing);
-const appPages = /^\/(ar|en)(\/(?:dashboard|requests|tenders|properties|workers|reviews|profile|notifications|account)(?:\/.*)?)$/;
+const appPage = new RegExp(`^/(ar|en)(/(?:${appPages.join("|")})(?:/.*)?)$`);
 
 /** A null character, which the database refuses, or a percent sign without a character behind it. No page has such an address. */
 function isBroken({ pathname, search }: URL) {
@@ -25,13 +26,13 @@ export default function proxy(request: NextRequest) {
 
   // Signed-out visitors go to the login page, and from there back to the page they asked for.
   // This only looks for a cookie. Every page and action checks the session itself.
-  const app = appPages.exec(nextUrl.pathname);
-  if (app && !getSessionCookie(request)) {
-    const login = nextUrl.clone();
-    login.pathname = `/${app[1]}/login`;
-    login.search = app[2] === "/dashboard" ? "" : `?next=${encodeURIComponent(app[2] + nextUrl.search)}`;
-    return NextResponse.redirect(login);
-  }
+  // `requireViewer` does the same as here when the login behind the cookie has ended.
+  const app = appPage.exec(nextUrl.pathname);
+  const address = app && app[2] + nextUrl.search;
+  if (app && !getSessionCookie(request)) return NextResponse.redirect(new URL(`/${app[1]}${loginPath(address)}`, request.url));
+  // next-intl passes these headers on to the page. An endless address is left out: servers refuse such headers.
+  if (address && address.length < 2000) request.headers.set(ADDRESS_HEADER, address);
+  else request.headers.delete(ADDRESS_HEADER);
   return chooseLanguage(request);
 }
 
