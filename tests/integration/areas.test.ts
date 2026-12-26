@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { db } from "@/server/db";
 import { openRequests } from "@/server/queries/requests";
 import { tenderDetails, tendersFor } from "@/server/queries/tenders";
+import { ownProfile } from "@/server/queries/workers";
 import { submitOffer } from "@/server/services/offers";
 import { createBuilding, updateBuilding } from "@/server/services/properties";
 import { reportAsOwner } from "@/server/services/requests";
@@ -88,24 +89,59 @@ test("the area of a building has to be one from the list", async () => {
   expect((await db.building.findUniqueOrThrow({ where: { id: building.id } })).regionId).toBe(await region("ELSEWHERE"));
 });
 
-test("saved buildings in well-known cities get their area, all others stay empty", async () => {
-  const codes = { [await region("NORTH")]: "NORTH", [await region("CENTER")]: "CENTER", [await region("SOUTH")]: "SOUTH" };
-  const owner = await person("OWNER");
-  const save = async (area: string, regionId: string | null = null) =>
-    (await db.building.create({ data: { ownerId: owner.id, name: area, address: "1", area, regionId, joinCode: `${owner.id}-${area}-${regionId}` } })).id;
-  const saved: [string, string | undefined][] = [
-    [await save("NABLUS, old city"), "NORTH"],
-    [await save("رام الله والبيرة"), "CENTER"],
-    [await save("مدينة الخليل"), "SOUTH"],
-    // Between two of them, and unknown.
-    [await save("Between Hebron and Jenin"), undefined],
-    [await save("City centre"), undefined],
-    // What an owner chose stays.
-    [await save("Jenin", await region("SOUTH")), "SOUTH"],
-  ];
-  await db.$executeRawUnsafe(readFileSync("prisma/migrations/20261227010000_regions_of_saved_buildings/migration.sql", "utf8"));
-  for (const [id, code] of saved) {
-    const { regionId, area } = await db.building.findUniqueOrThrow({ where: { id } });
-    expect(codes[regionId ?? ""], area).toBe(code);
-  }
+describe("changing to the four areas of Gaza", () => {
+  const steps = readFileSync("prisma/migrations/20261227030000_gaza_areas/migration.sql", "utf8").split(/;\n/).filter((step) => step.trim());
+  const run = () => db.$transaction(steps.map((step) => db.$executeRawUnsafe(step)));
+  const codeOf = async (id: string) => (await db.building.findUniqueOrThrow({ where: { id }, select: { region: { select: { code: true } } } })).region?.code;
+
+  test("saved buildings in known places get their area, all others stay empty", async () => {
+    const owner = await person("OWNER");
+    const old = [await region("NORTH"), await region("CENTER"), await region("SOUTH"), null];
+    const places: [string, string | undefined][] = [
+      ["شمال غزة", "GAZA_1_NORTH"],
+      ["بيت لاهيا - الشارع العام", "GAZA_1_NORTH"],
+      ["Jabalia", "GAZA_1_NORTH"],
+      ["غزة", "GAZA_2_CITY"],
+      ["مدينة غزه، الرمال", "GAZA_2_CITY"],
+      ["GAZA City centre", "GAZA_2_CITY"],
+      ["دير البلح", "GAZA_3_CENTRAL"],
+      ["غزة - النصيرات", "GAZA_3_CENTRAL"],
+      ["المحافظة الوسطى", "GAZA_3_CENTRAL"],
+      ["خانيونس", "GAZA_4_SOUTH"],
+      ["جنوب غزة", "GAZA_4_SOUTH"],
+      ["Rafah", "GAZA_4_SOUTH"],
+      // Unclear, between two of them, or somewhere else.
+      ["قطاع غزة", undefined],
+      ["وسط غزة", undefined],
+      ["بين رفح ودير البلح", undefined],
+      ["رام الله", undefined],
+    ];
+    const saved = [];
+    for (const [index, [area, code]] of places.entries())
+      saved.push([(await db.building.create({ data: { ownerId: owner.id, name: area, address: "1", area, regionId: old[index % old.length], joinCode: `${owner.id}-${index}` } })).id, area, code] as const);
+    // What an owner chose from the new list stays, also when this runs again.
+    const chosen = await db.building.create({ data: { ownerId: owner.id, name: "Chosen", address: "1", area: "غزة", regionId: await region(), joinCode: `${owner.id}-chosen` } });
+    await run();
+    await run();
+    for (const [id, area, code] of saved) expect(await codeOf(id), area).toBe(code);
+    expect(await codeOf(chosen.id)).toBe("TEST");
+  });
+
+  test("workers who had one of the old areas get all four, stay approved, and see only the new ones", async () => {
+    const { category, plumber } = await repair("reported");
+    const north = await region("NORTH");
+    // The test above has switched it off.
+    await db.serviceArea.update({ where: { id: north }, data: { isActive: true } });
+    const before = await worker(category.id, "From before", true, north);
+    await db.workerServiceArea.create({ data: { workerId: before.id, areaId: await region("SOUTH") } });
+    await run();
+    const { profile, areas } = await ownProfile(before);
+    const gaza = areas.filter(({ nameEn }) => ["North Gaza", "Gaza City", "Central Gaza", "South Gaza"].includes(nameEn));
+    expect(gaza.map(({ nameAr }) => nameAr)).toEqual(["شمال غزة", "غزة", "الوسطى", "الجنوب"]);
+    expect(profile!.status).toBe("APPROVED");
+    expect(profile!.serviceAreas.map(({ areaId }) => areaId).sort()).toEqual(gaza.map(({ id }) => id).sort());
+    expect(await db.serviceArea.count({ where: { code: { in: ["NORTH", "CENTER", "SOUTH"] }, isActive: true } })).toBe(0);
+    // Everybody else keeps what they chose.
+    expect(await db.workerServiceArea.findMany({ where: { workerId: plumber.id }, select: { areaId: true } })).toEqual([{ areaId: await region() }]);
+  });
 });

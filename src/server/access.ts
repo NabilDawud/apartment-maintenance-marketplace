@@ -46,7 +46,7 @@ export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereI
   }
 }
 
-/** Buildings where this worker works. One without a part of the country counts for everybody. */
+/** Buildings where this worker works. One without an area counts for everybody. */
 const nearTo = (workerId: string): Prisma.BuildingWhereInput => ({ OR: [{ regionId: null }, { region: { workerAreas: { some: { workerId } } } }] });
 
 const openToTradeOf = (workerId: string): Prisma.ProcurementWhereInput => ({

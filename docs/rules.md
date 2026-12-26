@@ -41,11 +41,11 @@ The owner of a unit and the owner of its building both handle its requests when 
 
 ## Which workers are asked
 
-- The owner chooses the part of the country of a building from the same list in which workers say where they work: North, Center or South. The city is written next to it, for the workers to read.
-- When the owner asks every approved worker in a trade, only those who work in that part are asked. Workers there who are approved later see the request too. All others can't see it.
-- When the owner chooses the workers, those from that part come first. The owner can also choose somebody from elsewhere, and reads that they don't work there.
-- A building from before this rule has no part of the country when its city was not a well-known one. Until its owner chooses one, everyone in the trade is asked. The owner reads that on the page of the building and when they ask for offers.
-- Changing the part of a building also changes who sees its open requests. Workers who were already invited stay invited.
+- The owner chooses the area of a building from the same list in which workers say where they work: North Gaza, Gaza City, Central Gaza or South Gaza. Khan Younis and Rafah belong to the south. The city is written next to it, for the workers to read.
+- When the owner asks every approved worker in a trade, only those who work in that area are asked. Workers there who are approved later see the request too. All others can't see it.
+- When the owner chooses the workers, those from that area come first. The owner can also choose somebody from elsewhere, and reads that they don't work there.
+- A building from before this rule has no area when its city was not a known one. Until its owner chooses one, everyone in the trade is asked. The owner reads that on the page of the building and when they ask for offers.
+- Changing the area of a building also changes who sees its open requests. Workers who were already invited stay invited.
 
 ## When a worker does not come
 

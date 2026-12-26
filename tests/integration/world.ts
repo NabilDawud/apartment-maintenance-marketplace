@@ -20,7 +20,7 @@ export async function person(role: Role, name: string = role.toLowerCase()): Pro
   return { id: user.id, name, email: user.email, role };
 }
 
-/** The part of the country where the buildings of the tests are, and where their workers work. */
+/** The area where the buildings of the tests are, and where their workers work. */
 export async function region(code = "TEST") {
   await db.serviceArea.createMany({ data: [{ code, nameAr: "رام الله", nameEn: "Ramallah" }], skipDuplicates: true });
   return (await db.serviceArea.findUniqueOrThrow({ where: { code } })).id;
