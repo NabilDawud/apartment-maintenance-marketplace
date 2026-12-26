@@ -92,9 +92,12 @@ describe("a request that is cancelled while the owner decides about the offers",
 
   test("the same goes when some time lies between the two", async () => {
     const chosen = await repair("chosen");
-    for (const late of [closeTender(chosen.owner, chosen.tenderId), awardOffer(chosen.owner, chosen.offerId, 1), cancelRequest(chosen.tenant, chosen.request.id, null)]) await refused(late, "ALREADY_CHOSEN");
+    await refused(closeTender(chosen.owner, chosen.tenderId), "ALREADY_CHOSEN");
+    await refused(awardOffer(chosen.owner, chosen.offerId, 1), "ALREADY_CHOSEN");
+    await refused(cancelRequest(chosen.tenant, chosen.request.id, null), "ALREADY_CHOSEN");
     const cancelled = await repair("offered");
     await cancelRequest(cancelled.tenant, cancelled.request.id, null);
-    for (const late of [closeTender(cancelled.owner, cancelled.tenderId), awardOffer(cancelled.owner, cancelled.offerId, 1)]) await refused(late, "REQUEST_CANCELLED");
+    await refused(closeTender(cancelled.owner, cancelled.tenderId), "REQUEST_CANCELLED");
+    await refused(awardOffer(cancelled.owner, cancelled.offerId, 1), "REQUEST_CANCELLED");
   });
 });
