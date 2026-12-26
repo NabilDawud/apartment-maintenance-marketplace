@@ -1,10 +1,13 @@
+const description = 3000;
+
 /** Longest text each field accepts. The forms and the server read the same numbers. */
 export const limits = {
   requestTitle: 100,
-  description: 3000,
+  description,
   reason: 500,
   comment: 2000,
-  brief: 2000,
+  // Starts as the description of the tenant, so that has to fit.
+  brief: description,
   scope: 2000,
   duration: 60,
   notes: 1000,

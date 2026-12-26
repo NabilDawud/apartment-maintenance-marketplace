@@ -102,7 +102,7 @@ export function TextArea({ name, label, hint, optional, className = "", maxLengt
   const error = useError(name);
   const box = useRef<HTMLTextAreaElement>(null);
   const [length, setLength] = useState(defaultValue.length);
-  const left = maxLength - length;
+  const left = Math.max(0, maxLength - length);
 
   // Emptying a form after it was sent does not count as a change.
   useEffect(() => {
