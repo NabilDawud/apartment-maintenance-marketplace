@@ -25,21 +25,23 @@ type Props = {
   className?: string;
   /** Keep what was typed after a successful save, for forms that show saved values. */
   keep?: boolean;
-  /** Asks before a change is sent, when it costs the person something. */
-  ask?: { title: string; text: string; submit: string };
+  /** Asks before a change is sent, when it costs the person something. Changes in the `free` fields cost nothing. */
+  ask?: { title: string; text: string; submit: string; free?: string[] };
 };
 
 // Browsers write every line end as \n in the value, but keep \r\n of a saved text in the default value.
 const sameText = (field: HTMLInputElement | HTMLTextAreaElement) => field.value === field.defaultValue.replace(/\r\n/g, "\n");
 
 /** Whether anything differs from what the form showed when the page was opened. */
-const isChanged = (form: HTMLFormElement) =>
-  [...form.elements].some(
-    (field) =>
-      ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && !sameText(field)) ||
-      (field instanceof HTMLInputElement && field.checked !== field.defaultChecked) ||
-      (field instanceof HTMLSelectElement && [...field.options].some((option) => option.selected !== option.defaultSelected)),
-  );
+const isChanged = (form: HTMLFormElement, free: string[] = []) =>
+  [...form.elements]
+    .filter((field) => !free.includes(field.getAttribute("name") ?? ""))
+    .some(
+      (field) =>
+        ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) && !sameText(field)) ||
+        (field instanceof HTMLInputElement && field.checked !== field.defaultChecked) ||
+        (field instanceof HTMLSelectElement && [...field.options].some((option) => option.selected !== option.defaultSelected)),
+    );
 
 /**
  * A form around a server action. Problems appear next to the field they belong to, what was typed stays,
@@ -88,7 +90,7 @@ export function ActionForm({ action, children, fields, className, keep, ask }: P
           event.preventDefault();
           const submitter = (event.nativeEvent as SubmitEvent).submitter;
           if (pending) return;
-          if (ask && !question.current?.contains(submitter) && isChanged(event.currentTarget)) return question.current?.showModal();
+          if (ask && !question.current?.contains(submitter) && isChanged(event.currentTarget, ask.free)) return question.current?.showModal();
           question.current?.close();
           const data = new FormData(event.currentTarget, submitter);
           startTransition(() => submit(data));

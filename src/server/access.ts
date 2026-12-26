@@ -55,7 +55,8 @@ const openToTradeOf = (workerId: string): Prisma.ProcurementWhereInput => ({
 });
 
 /**
- * Open tenders an approved worker may answer: invited, or open to everyone in one of their trades and areas.
+ * Open tenders an approved worker may answer: invited, open to everyone in one of their trades and areas, or with an offer
+ * from them. The owner can still choose that offer when the worker has left the area, so the worker can still change it or take it back.
  * Not the ones where they had the job already: the owner can invite them again in a new round.
  */
 export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {
@@ -63,7 +64,7 @@ export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {
     state: "OPEN",
     request: { status: "PROCUREMENT" },
     offers: { none: { workerId, state: "DECLINED" } },
-    OR: [{ invitations: { some: { workerId } } }, openToTradeOf(workerId)],
+    OR: [{ invitations: { some: { workerId } } }, { offers: { some: { workerId } } }, openToTradeOf(workerId)],
   };
 }
 

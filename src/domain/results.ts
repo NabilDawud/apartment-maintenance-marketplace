@@ -36,6 +36,7 @@ export const successCodes = [
   "unitLeft",
   "profileSent",
   "profileUnchanged",
+  "areasSaved",
   "profileApproved",
   "profileReturned",
   "profileRejected",
