@@ -55,4 +55,4 @@ The first versions created their tables with `prisma db push`, so Prisma does no
 
 3. Deploy the new version. It applies the rest.
 
-The other migrations also repair rows that earlier bugs left behind: tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.
+The other migrations also repair rows that earlier bugs left behind: names of units with invisible characters or Arabic digits, tenants who joined the same unit twice, offers still open on cancelled requests, and requests marked as assigned without a worker. They delete nothing. The old version of the app keeps working with the new tables until the new one is online.

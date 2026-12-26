@@ -17,7 +17,7 @@ const buildingInput = (form: Form) => ({
 
 export const createBuilding = formAction(async (viewer, form) => {
   const input = buildingInput(form);
-  const labels = form.list("labels", limits.unitLabel);
+  const labels = form.labels("labels", limits.unitLabel);
   const building = await properties.createBuilding(viewer, input, labels.length ? { labels, type: "APARTMENT", floor: null } : null);
   return { code: "buildingAdded", to: `/properties/${building.id}` };
 });
@@ -34,7 +34,7 @@ export const archiveBuilding = formAction(async (viewer, form) => {
 
 export const addUnits = formAction(async (viewer, form) => {
   await properties.addUnits(viewer, form.id("buildingId"), {
-    labels: form.someItems("labels", limits.unitLabel),
+    labels: form.someLabels("labels", limits.unitLabel),
     type: form.choice("type", unitTypes),
     floor: form.optionalLine("floor", limits.floor),
   });
@@ -43,7 +43,7 @@ export const addUnits = formAction(async (viewer, form) => {
 
 export const updateUnit = formAction(async (viewer, form) => {
   await properties.updateUnit(viewer, form.id("unitId"), {
-    label: form.line("label", limits.unitLabel),
+    label: form.label("label", limits.unitLabel),
     type: form.choice("type", unitTypes),
     floor: form.optionalLine("floor", limits.floor),
   });

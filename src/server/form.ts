@@ -2,7 +2,7 @@ import { endOfDay } from "@/domain/dates";
 import { latinDigits } from "@/domain/digits";
 import { DomainError } from "@/domain/errors";
 import { MAX_AGOROT, parseShekels } from "@/domain/money";
-import { cleanName, cleanText } from "@/domain/text";
+import { cleanLabel, cleanName, cleanText } from "@/domain/text";
 
 /**
  * Reads and checks form fields. Every problem names the field, so the message appears next to it.
@@ -41,6 +41,11 @@ export class Form {
   /** A name, or another short text on one line. See `cleanName`. */
   line(name: string, max: number) {
     return this.required(name, this.optionalLine(name, max));
+  }
+
+  /** The name of a unit. See `cleanLabel`. */
+  label(name: string, max: number) {
+    return this.required(name, this.short(name, max, cleanLabel(this.raw(name))));
   }
 
   /** A hidden id. Missing ids are a broken page, not something the person can correct. */
@@ -110,19 +115,19 @@ export class Form {
     return date;
   }
 
-  /** "1, 2, 3" or one per line, with Arabic or Latin commas. */
-  list(name: string, maxItem: number) {
+  /** Names of units: "1, 2, 3" or one per line, with Arabic or Latin commas. */
+  labels(name: string, maxItem: number) {
     const items = this.raw(name)
       .split(/[,،\n]/)
-      .map(cleanName)
+      .map(cleanLabel)
       .filter(Boolean);
     if (items.some((item) => item.length > maxItem)) throw new DomainError("TOO_LONG", name, String(maxItem));
     return [...new Set(items)];
   }
 
   /** The same, with at least one item. Only commas do not count. */
-  someItems(name: string, maxItem: number) {
-    const items = this.list(name, maxItem);
+  someLabels(name: string, maxItem: number) {
+    const items = this.labels(name, maxItem);
     if (!items.length) throw new DomainError("REQUIRED", name);
     return items;
   }

@@ -940,7 +940,7 @@
     "REQUIRED": "Fill this in.",
     "TOO_LONG": "Too long. Use at most {detail} characters.",
     "INVALID_CHOICE": "Choose one from the list.",
-    "INVALID_PRICE": "Write a price above zero, such as 150 or 150.50.",
+    "INVALID_PRICE": "Write a price above zero, such as 1500 or 150.50.",
     "INVALID_DATE": "Choose a date from the calendar.",
     "DATE_IN_PAST": "Choose today or a later day.",
     "DATE_TOO_FAR": "Choose a day within the next year.",

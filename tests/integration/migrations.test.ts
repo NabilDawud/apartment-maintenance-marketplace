@@ -61,3 +61,37 @@ test("units lose the characters that nobody can see in their names", async () =>
   expect((await labelsOf(other.building.id)).sort()).toEqual(["A03", "A03\u200f"]);
   expect((await labelsOf(twins.building.id)).filter((label) => label === "B1")).toHaveLength(1);
 });
+
+test("units get Latin digits in their names, and no building has a name twice", async () => {
+  const rename = (id: string, label: string, archivedAt: Date | null = null) => db.unit.update({ where: { id }, data: { label, archivedAt } });
+  const alone = await home();
+  await rename(alone.unit.id, "محل ٢");
+  await rename(alone.secondUnit.id, "۱۲");
+  // Both are in use, so the second one gets a number behind its name.
+  const both = await home();
+  await rename(both.secondUnit.id, "٢");
+  await rename(both.unit.id, "2");
+  const twins = await home();
+  await rename(twins.unit.id, "٣");
+  await rename(twins.secondUnit.id, "۳");
+  // An archived unit gives up its name, as it does when another unit is renamed.
+  const archived = await home();
+  await rename(archived.unit.id, "4", new Date("2026-12-24T23:00:00Z"));
+  await rename(archived.secondUnit.id, "٤");
+  const busy = await home();
+  await rename(busy.unit.id, "5");
+  await rename(busy.secondUnit.id, "٥", new Date());
+
+  await runMigration("20261226010000_latin_digits_in_unit_names");
+  await runMigration("20261226010000_latin_digits_in_unit_names");
+
+  const labelsOf = async ({ unit, secondUnit }: typeof alone) => {
+    const labels = new Map((await db.unit.findMany({ where: { id: { in: [unit.id, secondUnit.id] } } })).map(({ id, label }) => [id, label]));
+    return [labels.get(unit.id), labels.get(secondUnit.id)];
+  };
+  expect(await labelsOf(alone)).toEqual(["محل 2", "12"]);
+  expect(await labelsOf(both)).toEqual(["2", "2 (2)"]);
+  expect((await labelsOf(twins)).sort()).toEqual(["3", "3 (2)"]);
+  expect(await labelsOf(archived)).toEqual(["4 (2026-12-25)", "4"]);
+  expect(await labelsOf(busy)).toEqual(["5", "5 (2)"]);
+});

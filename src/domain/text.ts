@@ -1,3 +1,5 @@
+import { latinDigits } from "./digits";
+
 /** A text without control characters. Nobody can see them, and the database refuses the null character. */
 export const cleanText = (typed: string) => typed.replace(/\r\n/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "").trim();
 
@@ -13,3 +15,6 @@ export const cleanName = (typed: string) =>
     .replace(/ +/g, " ")
     .trim()
     .normalize("NFC");
+
+/** The name of a unit. With an Arabic keyboard "2" is "٢", and a building can have it only once. */
+export const cleanLabel = (typed: string) => latinDigits(cleanName(typed));
