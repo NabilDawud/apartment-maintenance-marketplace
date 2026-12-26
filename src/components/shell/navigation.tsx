@@ -4,6 +4,7 @@ import type { Role } from "@prisma/client";
 import { Bell, Building2, ClipboardList, DoorOpen, HardHat, House, IdCard, Megaphone, UserRound, UserRoundCheck, Users, Wrench, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link, usePathname } from "@/i18n/navigation";
+import { useUnread } from "./unread";
 
 type Key = "home" | "requests" | "jobs" | "tenders" | "buildings" | "units" | "unitsMany" | "workers" | "people" | "reviews" | "profile" | "notifications" | "account";
 type Item = { href: string; key: Key; icon: LucideIcon };
@@ -43,7 +44,8 @@ function Unread({ count, className = "" }: { count: number; className?: string }
 }
 
 /** The menu beside the page on wide screens. */
-export function SideMenu({ unread, ...menu }: Menu & { unread: number }) {
+export function SideMenu(menu: Menu) {
+  const unread = useUnread();
   const t = useTranslations("nav");
   const isHere = useIsHere();
   return (
@@ -83,7 +85,8 @@ export function BottomMenu(menu: Menu) {
 }
 
 /** Notifications and account at the top on phones. */
-export function TopLinks({ unread }: { unread: number }) {
+export function TopLinks() {
+  const unread = useUnread();
   const t = useTranslations("nav");
   const isHere = useIsHere();
   return (
