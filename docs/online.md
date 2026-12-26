@@ -64,6 +64,21 @@ What to know:
 
 GitHub checks every pull request with [.github/workflows/checks.yml](../.github/workflows/checks.yml): “Code” (lint and types), “Rules and database” and “Browser”. They use new, empty databases and no real settings. Merge only when all three are green. The same commands run on your own computer, see “Commands” in the [README](../README.md#commands).
 
+## New versions of packages
+
+Dependabot opens pull requests on Sundays, see [.github/dependabot.yml](../.github/dependabot.yml). Small updates come together, Next.js with its lint rules on its own, and React with its types on its own. Read what is new, and merge when the checks are green.
+
+Four large updates have to wait. Take a package off the `ignore` list when its reason is gone. As of December 2026:
+
+| Package | Stays at | Until |
+| --- | --- | --- |
+| `prisma`, `@prisma/client` | 6 | `@better-auth/prisma-adapter` supports Prisma 8. It ends at 7, and only 8 removes the 4 warnings of `npm audit`. Moving to 7 and then to 8 would be the same work twice |
+| `eslint` | 9 | The plugins inside `eslint-config-next` for React, imports and accessibility support 10 |
+| `typescript` | 5 | `typescript-eslint` supports 7. It ends before 6.1 |
+| `@types/node` | 24 | The app runs on a newer Node.js. Both have the same number |
+
+`engines` in `package.json` names the versions of Node.js that work. Vercel reads it too, and takes the newest of them.
+
 ## New versions change the database by themselves
 
 Vercel runs `vercel-build` instead of `build`. After a production build it applies new migrations with [prisma/deploy.mjs](../prisma/deploy.mjs), and only then the new version goes online. Previews never change a database. When the build or a migration fails, the version before stays online.
