@@ -731,6 +731,12 @@
     "on": "On for this device, until you log out.",
     "wait": "The first time, this can take up to a minute.",
     "blocked": "The browser blocks notifications from this app. Allow them in the browser’s settings for this site, then come back here.",
+    "blockedApp": "Notifications from this app are blocked. Open Settings on your device, tap “Notifications”, choose this app and allow them. Then come back here.",
+    "old": "Notifications need iOS 16.4 or later. Update this device in its settings.",
+    "homeScreen": "On an iPhone or iPad, this works once the app is on your Home Screen. You need iOS 16.4 or later.",
+    "share": "Open this page in Safari. If you see three dots, tap them. Then tap “Share”.",
+    "add": "Scroll down and tap “Add to Home Screen”. If you see “Open as Web App”, leave it on. Then tap “Add”.",
+    "open": "Open the app from your Home Screen and log in. Then turn notifications on under “Account”.",
     "impossible": "This browser can’t show notifications from the app.",
     "failed": "The browser could not turn them on or off. Check your connection and try again.",
     "link": "Get important ones on this device, also when the app is closed"

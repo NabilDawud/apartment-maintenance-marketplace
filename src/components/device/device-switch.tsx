@@ -1,12 +1,12 @@
 "use client";
 
-import { BellRing, LoaderCircle, TriangleAlert } from "lucide-react";
+import { BellRing, LoaderCircle, Share, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import type { ErrorCode } from "@/domain/errors";
 import { Button } from "../ui/button";
 import { useToast } from "../ui/toast";
-import { deviceState, turnOff, turnOn, type DeviceState, type Me } from "./device";
+import { deviceState, obstacle, turnOff, turnOn, type DeviceState, type Me } from "./device";
 
 type Props = { publicKey: string; /** The address of the browser that the server has for this login. */ saved: string | null; me: Me };
 
@@ -47,14 +47,28 @@ export function DeviceSwitch({ publicKey, saved, me }: Props) {
         setState(state === "on" ? "off" : "on");
         if (result.code) toast(success(result.code));
       }
-      if (!result && Notification.permission === "denied") setState("blocked");
+      if (!result) setState(obstacle() ?? "off");
     } catch {
       setProblem("FAILED");
     }
     setPending(false);
   }
 
-  if (state === "blocked" || state === "impossible") return <p>{t(state)}</p>;
+  if (state === "homeScreen")
+    return (
+      <>
+        <p>{t("homeScreen")}</p>
+        <ol className="mt-3 list-decimal space-y-2 ps-6 marker:font-semibold marker:text-plate">
+          <li>
+            {t("share")}
+            <Share aria-hidden className="ms-1.5 inline size-5 align-text-bottom text-plate" />
+          </li>
+          <li>{t("add")}</li>
+          <li>{t("open")}</li>
+        </ol>
+      </>
+    );
+  if (state && state !== "on" && state !== "off") return <p>{t(state)}</p>;
   return (
     <>
       {state === "on" && (

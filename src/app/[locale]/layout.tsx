@@ -18,8 +18,9 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale: hasLocale(routing.locales, locale) ? locale : routing.defaultLocale, namespace: "brand" });
-  return { title: { default: t("title"), template: `%s | ${t("name")}` }, description: t("description") };
+  const language = hasLocale(routing.locales, locale) ? locale : routing.defaultLocale;
+  const t = await getTranslations({ locale: language, namespace: "brand" });
+  return { title: { default: t("title"), template: `%s | ${t("name")}` }, description: t("description"), manifest: `/${language}/manifest.webmanifest` };
 }
 
 export default async function LocaleLayout({ children, params }: LayoutProps<"/[locale]">) {
