@@ -12,13 +12,15 @@ const known: AuthError[] = [
   "INVALID_NAME",
   "INVALID_PASSWORD",
   "INVALID_TOKEN",
+  "EMAIL_TAKEN",
+  "TOO_MANY_LINKS",
 ];
 
 /**
  * Talks to the login service over HTTP rather than through a server action, because its limit on
  * attempts only counts HTTP requests. Returns what went wrong, or null.
  */
-export async function authRequest(path: "/sign-in/email" | "/sign-up/email" | "/change-password" | "/request-password-reset" | "/reset-password", body: object): Promise<AuthError | null> {
+export async function authRequest(path: "/sign-in/email" | "/sign-up/email" | "/change-password" | "/request-password-reset" | "/reset-password" | "/send-email-link" | "/send-new-email-link" | "/confirm-email", body: object): Promise<AuthError | null> {
   let response: Response;
   try {
     response = await fetch(`/api/auth${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

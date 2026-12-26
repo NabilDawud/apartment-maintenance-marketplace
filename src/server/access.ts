@@ -46,10 +46,16 @@ export function visibleRequests(viewer: Viewer): Prisma.MaintenanceRequestWhereI
   }
 }
 
-const openToTradeOf = (workerId: string): Prisma.ProcurementWhereInput => ({ mode: "PUBLIC", request: { category: { workerCategories: { some: { workerId } } } } });
+/** Buildings where this worker works. One without a part of the country counts for everybody. */
+const nearTo = (workerId: string): Prisma.BuildingWhereInput => ({ OR: [{ regionId: null }, { region: { workerAreas: { some: { workerId } } } }] });
+
+const openToTradeOf = (workerId: string): Prisma.ProcurementWhereInput => ({
+  mode: "PUBLIC",
+  request: { category: { workerCategories: { some: { workerId } } }, OR: [{ unit: { building: nearTo(workerId) } }, { building: nearTo(workerId) }] },
+});
 
 /**
- * Open tenders an approved worker may answer: invited, or open to everyone in one of their trades.
+ * Open tenders an approved worker may answer: invited, or open to everyone in one of their trades and areas.
  * Not the ones where they had the job already: the owner can invite them again in a new round.
  */
 export function openTendersFor(workerId: string): Prisma.ProcurementWhereInput {

@@ -39,6 +39,14 @@ The owner of a unit and the owner of its building both handle its requests when 
 - Each of them can rate the worker once, and reads only their own rating under “Your rating”. Both count in the average.
 - The owner of the building reads on the request whose unit it is.
 
+## Which workers are asked
+
+- The owner chooses the part of the country of a building from the same list in which workers say where they work: North, Center or South. The city is written next to it, for the workers to read.
+- When the owner asks every approved worker in a trade, only those who work in that part are asked. Workers there who are approved later see the request too. All others can't see it.
+- When the owner chooses the workers, those from that part come first. The owner can also choose somebody from elsewhere, and reads that they don't work there.
+- A building from before this rule has no part of the country when its city was not a well-known one. Until its owner chooses one, everyone in the trade is asked. The owner reads that on the page of the building and when they ask for offers.
+- Changing the part of a building also changes who sees its open requests. Workers who were already invited stay invited.
+
 ## When a worker does not come
 
 - Until the work is finished, the owner can replace the worker, and the worker can give the job back. Both need a reason, which the owner, the tenant and that worker can read.
@@ -98,6 +106,17 @@ Administrators find everybody under "People", by name or email. Every decision i
 - One account gets at most three mails an hour, and one visitor can ask five times an hour.
 - The mail does not contain the name of the account. Whoever registers with somebody else's address could use it to write to them in our name.
 - Without the settings for mail, the login page does not offer it.
+
+## The email address of an account
+
+- The page “Account” says whether the address is confirmed. A link sent there confirms it. A new password from a link in a mail confirms it too.
+- Nobody has to confirm their address: an account works the same without it. The address matters for a forgotten password.
+- To change the address, the person writes the new one and their password. The link goes to the new address, and the account keeps the old one until the link is used. An address that another account uses is refused.
+- After the change, the old address gets a mail that says so, without the new address. Links to a new password that went to the old one no longer work.
+- A link works once, within one day, and only the newest one. Opening it does not use it up; pressing “Confirm” does. It works on every device, without logging in.
+- A new password ends these links, so a stranger who was in the account can't take it over afterwards.
+- One account can ask for five links a day, and one address gets at most five a day.
+- Without the settings for mail, the page only shows the address.
 
 ## Joining a unit
 

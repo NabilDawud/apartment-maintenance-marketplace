@@ -118,6 +118,8 @@ export async function buildingDetails(viewer: Viewer, buildingId: string) {
         name: true,
         address: true,
         area: true,
+        regionId: true,
+        region: { select: { nameAr: true, nameEn: true } },
         canManageUnitRequests: true,
         units: {
           where: { archivedAt: null },

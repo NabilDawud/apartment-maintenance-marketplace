@@ -7,9 +7,9 @@
 
 Vercel's integration for Neon sets both addresses by itself.
 
-## Mail, for “Forgot your password?”
+## Mail, for new passwords and email addresses
 
-The app sends mail through [Resend](https://resend.com). Without it everything else works, and the login page does not offer a new password.
+The app sends mail through [Resend](https://resend.com). Without it everything else works, but the login page does not offer a new password, and nobody can confirm or change their email address.
 
 1. In Resend, add a domain. Use a name of its own under yours, such as `mail.example.com`, so that the mail you already have there is not affected.
 2. Add the records that Resend shows at the company where you manage your domain, and wait until Resend says “Verified”. Leave click tracking off: it would replace the links in the mails.

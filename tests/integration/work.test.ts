@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
@@ -9,7 +10,7 @@ import { cancelRequest, closeRequest, rejectRequest } from "@/server/services/re
 import { awardOffer } from "@/server/services/tenders";
 import { confirmWork, finishWork, rateWorker, sendBackWork, startWork } from "@/server/services/work";
 import { reviewProfile, submitProfile } from "@/server/services/workers";
-import { days, joinUnit, person, refused, repair, statusOf, told, trade, worker } from "./world";
+import { days, joinUnit, person, refused, region, repair, statusOf, told, trade, worker } from "./world";
 
 describe("doing the work", () => {
   test("every step is recorded with its time, and the right people hear about it", async () => {
@@ -232,7 +233,7 @@ describe("the profile of an approved worker", () => {
 
   test("stays approved when it is sent without a change after a trade and an area were switched off", async () => {
     const { viewer, saved, profile } = await approved();
-    const [oldTrade, { areaId: oldArea }] = [await trade(), await db.workerServiceArea.findFirstOrThrow({ where: { workerId: (await worker(saved.categoryIds[0], "Elsewhere")).id } })];
+    const [oldTrade, oldArea] = [await trade(), await region(`A${randomUUID().slice(0, 8)}`)];
     await db.workerCategory.create({ data: { workerId: viewer.id, categoryId: oldTrade.id, yearsOfExperience: 10 } });
     await db.workerServiceArea.create({ data: { workerId: viewer.id, areaId: oldArea } });
     await db.serviceCategory.update({ where: { id: oldTrade.id }, data: { isActive: false } });

@@ -14,22 +14,25 @@ import { Messages } from "../ui/messages";
 
 type OfferField = "totalAgorot" | "scopeInclusions" | "assumptions" | "duration" | "proposedDate" | "validUntil";
 
+/** Who is asked when a round is open to everyone: the area of the building, and something the owner should know about it. */
+export type Everyone = { region: string | null; hint: string | null };
+
 /** Offers under each other with their prices and dates in columns, cheapest first. */
-export function Offers({ round, moreWorkers, hasTenant }: { round: OpenRound; /** Approved workers who were not asked yet. */ moreWorkers: Choice[]; hasTenant: boolean }) {
+export function Offers({ round, moreWorkers, everyone, hasTenant }: { round: OpenRound; /** Approved workers who were not asked yet. */ moreWorkers: Choice[]; everyone: Everyone; hasTenant: boolean }) {
   const t = useTranslations("tender");
   const locale = useLocale();
   return (
     <section id="offers">
       <h2 className="text-section">{t("offers")}</h2>
       <p className="mt-1 text-muted">
-        {round.isPublic ? t("publicNow") : t("invitedNow", { count: round.invited.length })}
+        {round.isPublic ? (everyone.region ? t("publicNowNear", { area: everyone.region }) : t("publicNow")) : t("invitedNow", { count: round.invited.length })}
         <br />
         {round.deadline ? t("until", { date: formatDate(round.deadline, locale) }) : t("noDeadline")}
       </p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-3">
         <ActionDialog label={t("change")} title={t("changeTitle")} action={changeTender} fields={{ tenderId: round.id }} submit={useTranslations("ui")("save")}>
           {!round.isPublic && moreWorkers.length > 0 && <ChoiceField name="workerIds" legend={t("who")} choices={moreWorkers} many columns="" />}
-          {!round.isPublic && <CheckField name="openToAll" label={t("openToAll")} />}
+          {!round.isPublic && <CheckField name="openToAll" label={everyone.region ? t("openToAllNear", { area: everyone.region }) : t("openToAll")} hint={everyone.hint} />}
           <TextField name="deadline" type="date" {...upcomingDays()} defaultValue={round.deadline ? dateInput(round.deadline) : ""} label={t("deadline")} optional />
         </ActionDialog>
         <ActionDialog className="-ms-2" label={t("stop")} look="quietDanger" title={t("stopTitle")} text={t("stopText")} action={closeTender} fields={{ tenderId: round.id }} submit={t("stop")} submitLook="danger" />

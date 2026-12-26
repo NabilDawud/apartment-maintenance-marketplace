@@ -7,7 +7,7 @@ import { GiveBackJob, ReplaceWorker } from "@/components/requests/end-job";
 import { RequestFacts } from "@/components/requests/facts";
 import { Feed } from "@/components/requests/feed";
 import { NextStep } from "@/components/requests/next-step";
-import { Offers } from "@/components/requests/offers";
+import { Offers, type Everyone } from "@/components/requests/offers";
 import { RatingForm } from "@/components/requests/rating-form";
 import { StageStrip } from "@/components/requests/stage-strip";
 import { Page, Panel } from "@/components/shell/page";
@@ -17,7 +17,7 @@ import { PlacePlate, Rating, Urgent } from "@/components/ui/marks";
 import { upcomingDays } from "@/domain/dates";
 import { limits } from "@/domain/limits";
 import { isOpen } from "@/domain/request-flow";
-import { nameIn } from "@/i18n/names";
+import { nameIn, namesIn } from "@/i18n/names";
 import { redirect } from "@/i18n/navigation";
 import { cancelRequest, rejectRequest } from "@/server/actions/requests";
 import { pastJob, requestDetails, type RequestDetails } from "@/server/queries/requests";
@@ -41,9 +41,28 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/requests
 
 export default async function RequestPage({ params }: PageProps<"/[locale]/requests/[id]">) {
   const { viewer, request } = await load((await params).id);
-  const [t, list, locale] = await Promise.all([getTranslations("request"), getTranslations("requests"), getLocale()]);
+  const [t, list, tender, locale] = await Promise.all([getTranslations("request"), getTranslations("requests"), getTranslations("tender"), getLocale()]);
   const { round, can } = request;
-  const workers = can.findWorker || round ? await listWorkers(viewer, request.category.id) : [];
+  const { region } = request.building;
+  const isNear = (worker: WorkerCard) => !region || worker.areas.some(({ id }) => id === region.id);
+  const found = can.findWorker || round ? await listWorkers(viewer, request.category.id) : [];
+  const workers = [...found.filter(isNear), ...found.filter((worker) => !isNear(worker))];
+  const asChoice = (worker: WorkerCard): Choice => ({
+    value: worker.id,
+    label: worker.name,
+    hint: (
+      <>
+        <Rating rating={worker.rating} ratings={worker.ratings} />
+        <br />
+        {namesIn(locale, worker.areas)}
+        {!isNear(worker) && ` (${tender("far")})`}
+      </>
+    ),
+  });
+  const everyone = {
+    region: region && nameIn(locale, region),
+    hint: region ? (found.some(isNear) ? null : tender("nobodyNear")) : request.building.ownerId === viewer.id ? tender("noRegion") : null,
+  };
   const invited = new Set(round?.invited.map((worker) => worker.id));
   const ended = request.status === "CANCELLED" || request.status === "REJECTED";
 
@@ -65,12 +84,12 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
       <div className="mt-8 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_1fr]">
         <div className="grid min-w-0 content-start gap-5">
           <NextStep request={request} viewer={viewer}>
-            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} workers={workers.map(asChoice(locale))} category={nameIn(locale, request.category)} />}
+            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} workers={workers.map(asChoice)} everyone={everyone} category={nameIn(locale, request.category)} />}
           </NextStep>
           {can.rate && <Rate requestId={request.id} />}
           {round && (
             <div className="mt-7">
-              <Offers round={round} hasTenant={request.tenant !== "none"} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asChoice(locale))} />
+              <Offers round={round} hasTenant={request.tenant !== "none"} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asChoice)} everyone={everyone} />
             </div>
           )}
         </div>
@@ -94,19 +113,7 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
   );
 }
 
-const asChoice = (locale: string) => (worker: WorkerCard): Choice => ({
-  value: worker.id,
-  label: worker.name,
-  hint: (
-    <>
-      <Rating rating={worker.rating} ratings={worker.ratings} />
-      <br />
-      {worker.areas.map((area) => nameIn(locale, area)).join(locale === "ar" ? "، " : ", ")}
-    </>
-  ),
-});
-
-async function Ask({ requestId, texts, workers, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; workers: Choice[]; category: string }) {
+async function Ask({ requestId, texts, workers, everyone, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; workers: Choice[]; everyone: Everyone; category: string }) {
   const t = await getTranslations("tender");
   return (
     <AskForm
@@ -117,7 +124,8 @@ async function Ask({ requestId, texts, workers, category }: { requestId: string;
       labels={{
         who: t("who"),
         invited: t("invited"),
-        public: t("public"),
+        public: everyone.region ? t("publicNear", { area: everyone.region }) : t("public"),
+        publicHint: everyone.hint,
         workers: t("workers", { category }),
         noWorkers: t("noWorkers", { category }),
         name: t("name"),

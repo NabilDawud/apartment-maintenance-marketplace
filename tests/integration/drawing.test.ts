@@ -5,7 +5,7 @@ import { openRequests } from "@/server/queries/requests";
 import { askToJoin, decideMembership, decideOwnership, endTenancy } from "@/server/services/memberships";
 import { createBuilding } from "@/server/services/properties";
 import { createRequest } from "@/server/services/requests";
-import { home, joinUnit, person, repair } from "./world";
+import { home, joinUnit, person, region, repair } from "./world";
 
 const lights = (buildings: Pick<FacadeBuilding, "name" | "units">[]) => buildings.map(({ name, units }) => [name, Object.fromEntries(units.map((unit) => [unit.label, unit.light]))]);
 
@@ -47,7 +47,7 @@ describe("the tenant's drawing", () => {
   test("shows every unit in its building, and lights the one that waits for the tenant", async () => {
     const { owner, tenant, category, secondUnit, request } = await repair("finished");
     await joinUnit(owner, tenant, secondUnit);
-    const cedar = await createBuilding(owner, { name: "Cedar House", address: "3 Sea Road", area: "Jenin", canManageUnitRequests: false }, { labels: ["5", "6", "7"], type: "APARTMENT", floor: null });
+    const cedar = await createBuilding(owner, { name: "Cedar House", address: "3 Sea Road", area: "Jenin", regionId: await region(), canManageUnitRequests: false }, { labels: ["5", "6", "7"], type: "APARTMENT", floor: null });
     const [five, six] = await db.unit.findMany({ where: { buildingId: cedar.id }, orderBy: { label: "asc" } });
     await joinUnit(owner, tenant, five);
     await askToJoin(tenant, six.joinCode);

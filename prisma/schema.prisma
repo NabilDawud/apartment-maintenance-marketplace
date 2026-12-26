@@ -26,8 +26,9 @@ model User {
   isActive Boolean @default(true)
 
   // Better Auth Relations
-  sessions Session[]
-  accounts Account[]
+  sessions   Session[]
+  accounts   Account[]
+  emailLinks EmailLink[]
 
   // Application Relations
   workerProfile      WorkerProfile?
@@ -110,6 +111,21 @@ model Verification {
   @@index([identifier])
 }
 
+/// A link that was sent to an address, to prove that it belongs to the person of this account. One works at a time.
+model EmailLink {
+  /// Made from the link, but the link can't be made from it.
+  id        String    @id
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The address it was sent to. When the link is used, the account has this address.
+  email     String
+  createdAt DateTime  @default(now())
+  endedAt   DateTime?
+
+  @@index([userId, createdAt])
+  @@index([email, createdAt])
+}
+
 // Login attempts are counted here so the limit also holds across server instances.
 model RateLimit {
   id          String @id @default(cuid())
@@ -150,6 +166,7 @@ model ServiceArea {
   isActive Boolean @default(true)
 
   workerAreas WorkerServiceArea[]
+  buildings   Building[]
 }
 
 model WorkerProfile {
@@ -259,14 +276,16 @@ enum EvidenceKind {
 }
 
 model Building {
-  id                    String    @id @default(cuid())
+  id                    String       @id @default(cuid())
   ownerId               String
-  owner                 User      @relation(fields: [ownerId], references: [id])
+  owner                 User         @relation(fields: [ownerId], references: [id])
   name                  String
   address               String
-  area                  String
-  joinCode              String    @unique
-  canManageUnitRequests Boolean   @default(false)
+  area                  String // The city, as the owner writes it. Workers read it before they are chosen.
+  regionId              String? // Empty in buildings from before owners chose it
+  region                ServiceArea? @relation(fields: [regionId], references: [id], onDelete: Restrict)
+  joinCode              String       @unique
+  canManageUnitRequests Boolean      @default(false)
   archivedAt            DateTime?
 
   units    Unit[]
@@ -274,6 +293,7 @@ model Building {
   requests MaintenanceRequest[]
 
   @@index([ownerId])
+  @@index([regionId])
 }
 
 model Unit {

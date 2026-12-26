@@ -17,9 +17,9 @@ const rowSelect = {
   urgency: true,
   createdAt: true,
   updatedAt: true,
-  category: { select: { id: true, code: true, nameAr: true, nameEn: true, workerCategories: { where: { worker: availableWorker }, select: { workerId: true } } } },
-  unit: { select: { id: true, label: true, type: true, floor: true, building: { select: { id: true, name: true } } } },
-  building: { select: { id: true, name: true } },
+  category: { select: { id: true, code: true, nameAr: true, nameEn: true, workerCategories: { where: { worker: availableWorker }, select: { workerId: true, worker: { select: { serviceAreas: { select: { areaId: true } } } } } } } },
+  unit: { select: { id: true, label: true, type: true, floor: true, building: { select: { id: true, name: true, regionId: true } } } },
+  building: { select: { id: true, name: true, regionId: true } },
   tenant: { select: { name: true } },
   tenancy: { select: { endedAt: true } },
   procurements: {
@@ -38,10 +38,12 @@ type Row = Prisma.MaintenanceRequestGetPayload<{ select: typeof rowSelect }>;
 
 const turnOf = { TENANT: "tenant", OWNER: "manager", WORKER: "worker", SUPER_ADMIN: null } as const;
 
-function openTender({ category, procurements: [tender] }: Row, now: Date) {
+function openTender({ category, unit, building, procurements: [tender] }: Row, now: Date) {
   if (!tender) return null;
   const isPublic = tender.mode === "PUBLIC";
   const asked = new Set(tender.invitations.map((invitation) => invitation.workerId));
+  const regionId = (unit?.building ?? building)?.regionId;
+  const inArea = category.workerCategories.filter(({ worker }) => !regionId || worker.serviceAreas.some(({ areaId }) => areaId === regionId));
   const offers = tender.offers.filter((offer) => offer.validUntil > now && isAvailable(offer.worker));
   return {
     prices: offers.map((offer) => offer.totalAgorot),
@@ -49,7 +51,7 @@ function openTender({ category, procurements: [tender] }: Row, now: Date) {
     offers: offers.length,
     lapsedOffers: tender.offers.length - offers.length,
     // Someone who was asked and has not declined. In an open round also workers without an invitation: they were approved later.
-    canAnswer: tender.invitations.some(({ response }) => response !== "DECLINED") || (isPublic && category.workerCategories.some(({ workerId }) => !asked.has(workerId))),
+    canAnswer: tender.invitations.some(({ response }) => response !== "DECLINED") || (isPublic && inArea.some(({ workerId }) => !asked.has(workerId))),
     isPublic,
     deadline: tender.deadline,
   };
@@ -348,10 +350,10 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
           type: true,
           floor: true,
           owner: { select: { id: true, name: true } },
-          building: { select: { id: true, name: true, address: true, area: true } },
+          building: { select: { id: true, name: true, address: true, area: true, ownerId: true, regionId: true, region: { select: { id: true, nameAr: true, nameEn: true } } } },
         },
       },
-      building: { select: { id: true, name: true, address: true, area: true, owner: { select: { id: true, name: true } } } },
+      building: { select: { id: true, name: true, address: true, area: true, ownerId: true, regionId: true, region: { select: { id: true, nameAr: true, nameEn: true } }, owner: { select: { id: true, name: true } } } },
       createdById: true,
       tenantId: true,
       creator: { select: { name: true } },

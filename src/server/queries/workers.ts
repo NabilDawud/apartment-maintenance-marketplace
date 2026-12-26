@@ -9,7 +9,7 @@ export type WorkerCard = {
   bio: string | null;
   years: number;
   categories: { id: string; code: string; nameAr: string; nameEn: string }[];
-  areas: { nameAr: string; nameEn: string }[];
+  areas: { id: string; nameAr: string; nameEn: string }[];
   rating: number | null;
   ratings: number;
   completed: number;
@@ -22,7 +22,7 @@ const cardSelect = {
   status: true,
   user: { select: { name: true, isActive: true } },
   categories: { select: { yearsOfExperience: true, category: { select: { id: true, code: true, nameAr: true, nameEn: true } } }, orderBy: { category: { displayOrder: "asc" } } },
-  serviceAreas: { select: { area: { select: { nameAr: true, nameEn: true } } } },
+  serviceAreas: { select: { area: { select: { id: true, nameAr: true, nameEn: true } } }, orderBy: { area: { code: "asc" } } },
 } satisfies Prisma.WorkerProfileSelect;
 
 /** Ratings and finished jobs for a set of workers, in three grouped queries. */
@@ -85,6 +85,11 @@ export async function reviewsOf(workerId: string) {
   );
 }
 
+/** The parts of the country, for workers and for buildings. */
+export async function activeAreas() {
+  return db.serviceArea.findMany({ where: { isActive: true }, orderBy: { code: "asc" }, select: { id: true, nameAr: true, nameEn: true } });
+}
+
 export async function activeCategories() {
   return db.serviceCategory.findMany({ where: { isActive: true }, orderBy: { displayOrder: "asc" }, select: { id: true, code: true, nameAr: true, nameEn: true } });
 }
@@ -105,7 +110,7 @@ export async function ownProfile(viewer: Viewer) {
       },
     }),
     activeCategories(),
-    db.serviceArea.findMany({ where: { isActive: true }, orderBy: { code: "asc" }, select: { id: true, nameAr: true, nameEn: true } }),
+    activeAreas(),
     workerRecords([viewer.id]),
     reviewsOf(viewer.id),
   ]);

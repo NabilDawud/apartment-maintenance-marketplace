@@ -7,17 +7,26 @@ import { notify, recordEvent } from "@/server/events";
 import { closeOpenTender, moveRequest, requestFor, tellOtherOwner, whyNot } from "./requests";
 import { holdWorker } from "./workers";
 
-/** Approved workers in this trade. With `ids`, all of them have to qualify. */
-async function qualifiedWorkers(tx: Tx, categoryId: string, ids?: string[]) {
+type Job = { categoryId: string; building: { regionId: string | null } };
+
+/**
+ * Approved workers in the trade and the area of this job. With `ids`, exactly these: an owner may also choose
+ * somebody from another area, but all of them need the trade.
+ */
+async function qualifiedWorkers(tx: Tx, { categoryId, building: { regionId } }: Job, ids?: string[]) {
   const workers = await tx.workerProfile.findMany({
-    where: { ...availableWorker, ...(ids ? { id: { in: ids } } : {}), categories: { some: { categoryId } } },
+    where: {
+      ...availableWorker,
+      categories: { some: { categoryId } },
+      ...(ids ? { id: { in: ids } } : regionId ? { serviceAreas: { some: { areaId: regionId } } } : {}),
+    },
     select: { id: true },
   });
   if (ids && workers.length !== new Set(ids).size) throw new DomainError("WORKER_NOT_AVAILABLE", "workerIds");
   return workers.map((worker) => worker.id);
 }
 
-/** Asks workers for offers: chosen ones, or every approved worker in the trade. */
+/** Asks workers for offers: chosen ones, or every approved worker in the trade who works in the area. */
 export async function openTender(
   viewer: Viewer,
   input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; title: string; brief: string; deadline: Date | null },
@@ -28,7 +37,7 @@ export async function openTender(
   try {
     await db.$transaction(async (tx) => {
       const request = await requestFor(tx, viewer, input.requestId);
-      const workerIds = await qualifiedWorkers(tx, request.categoryId, input.mode === "INVITED" ? input.workerIds : undefined);
+      const workerIds = await qualifiedWorkers(tx, request, input.mode === "INVITED" ? input.workerIds : undefined);
       await moveRequest(tx, request.id, ["SUBMITTED", "PROCUREMENT"], "PROCUREMENT");
       const [category, last] = await Promise.all([
         tx.serviceCategory.findUniqueOrThrow({ where: { id: request.categoryId }, select: { code: true } }),
@@ -83,7 +92,7 @@ async function waitingWorkers(tx: Tx, procurementId: string) {
   return workers.map((worker) => worker.id);
 }
 
-/** Widens an open round: more workers, everyone in the trade, or a new deadline. Returns whether anything is different now. */
+/** Widens an open round: more workers, everyone in the trade and the area, or a new deadline. Returns whether anything is different now. */
 export async function changeTender(viewer: Viewer, tenderId: string, input: { workerIds: string[]; openToAll: boolean; deadline: Date | null }) {
   const { deadline } = input;
   assertUpcoming(deadline, "deadline");
@@ -91,9 +100,9 @@ export async function changeTender(viewer: Viewer, tenderId: string, input: { wo
     const tender = await managedTender(tx, viewer, tenderId);
     const invited = new Set(tender.invitations.map((invitation) => invitation.workerId));
     const wanted = input.openToAll
-      ? await qualifiedWorkers(tx, tender.request.categoryId)
+      ? await qualifiedWorkers(tx, tender.request)
       : input.workerIds.length
-        ? await qualifiedWorkers(tx, tender.request.categoryId, input.workerIds)
+        ? await qualifiedWorkers(tx, tender.request, input.workerIds)
         : [];
     const added = wanted.filter((id) => !invited.has(id));
     const opens = input.openToAll && tender.mode !== "PUBLIC";

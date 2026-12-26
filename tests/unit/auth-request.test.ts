@@ -17,4 +17,8 @@ test("an address that is not one, and a link that is used up, have their own tex
   expect(await authRequest("/request-password-reset", {})).toBe("INVALID_EMAIL");
   answer(400, { code: "INVALID_TOKEN" });
   expect(await authRequest("/reset-password", {})).toBe("INVALID_TOKEN");
+  for (const code of ["EMAIL_TAKEN", "TOO_MANY_LINKS"] as const) {
+    answer(400, { code });
+    expect(await authRequest("/send-new-email-link", {})).toBe(code);
+  }
 });

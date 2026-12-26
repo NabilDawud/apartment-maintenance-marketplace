@@ -12,6 +12,7 @@ const buildingInput = (form: Form) => ({
   name: form.line("name", limits.buildingName),
   address: form.line("address", limits.address),
   area: form.line("area", limits.area),
+  regionId: form.line("regionId", 64),
   canManageUnitRequests: form.checked("canManageUnitRequests"),
 });
 

@@ -1,4 +1,6 @@
 export const MAX_NAME = 80;
+/** The longest address that mail servers accept. */
+export const MAX_EMAIL = 254;
 export const PASSWORD_LENGTH = { min: 8, max: 128 };
 
 /** A path to return to after logging in. Anything that could lead to another site is dropped. */

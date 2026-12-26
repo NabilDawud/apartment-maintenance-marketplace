@@ -6,7 +6,7 @@ import { activeJob, assertRole, managedUnits, managersOf, visibleRequests, type 
 import { db } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 
-const buildingFields = { name: true, address: true, area: true, ownerId: true, canManageUnitRequests: true } as const;
+const buildingFields = { name: true, address: true, area: true, regionId: true, ownerId: true, canManageUnitRequests: true } as const;
 
 const withPeople = {
   unit: { select: { label: true, ownerId: true, building: { select: buildingFields } } },

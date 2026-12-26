@@ -20,16 +20,21 @@ export async function person(role: Role, name: string = role.toLowerCase()): Pro
   return { id: user.id, name, email: user.email, role };
 }
 
+/** The part of the country where the buildings of the tests are, and where their workers work. */
+export async function region(code = "TEST") {
+  await db.serviceArea.createMany({ data: [{ code, nameAr: "رام الله", nameEn: "Ramallah" }], skipDuplicates: true });
+  return (await db.serviceArea.findUniqueOrThrow({ where: { code } })).id;
+}
+
 /** Every world has its own trade, so tenders open to everyone stay inside it. */
 export async function trade() {
   const code = `T${randomUUID().slice(0, 8)}`;
   return db.serviceCategory.create({ data: { code, nameAr: "سباكة", nameEn: "Plumbing" } });
 }
 
-export async function worker(categoryId: string, name = "worker", approved = true) {
+export async function worker(categoryId: string, name = "worker", approved = true, areaId?: string) {
   const viewer = await person("WORKER", name);
-  const area = await db.serviceArea.create({ data: { code: `A${randomUUID().slice(0, 8)}`, nameAr: "رام الله", nameEn: "Ramallah" } });
-  await submitProfile(viewer, { bio: "Ten years of plumbing", yearsOfExperience: 10, categoryIds: [categoryId], areaIds: [area.id] });
+  await submitProfile(viewer, { bio: "Ten years of plumbing", yearsOfExperience: 10, categoryIds: [categoryId], areaIds: [areaId ?? (await region())] });
   if (approved) await reviewProfile(await person("SUPER_ADMIN"), viewer.id, 1, "APPROVED", null);
   return viewer;
 }
@@ -39,7 +44,7 @@ export async function home() {
   const tenant = await person("TENANT", "Tenant");
   const building = await createBuilding(
     owner,
-    { name: "Olive Tower", address: "12 Jaffa Street", area: "Ramallah", canManageUnitRequests: false },
+    { name: "Olive Tower", address: "12 Jaffa Street", area: "Ramallah", regionId: await region(), canManageUnitRequests: false },
     { labels: ["1", "2"], type: "APARTMENT", floor: "1" },
   );
   const [unit, secondUnit] = await db.unit.findMany({ where: { buildingId: building.id }, orderBy: { label: "asc" } });
