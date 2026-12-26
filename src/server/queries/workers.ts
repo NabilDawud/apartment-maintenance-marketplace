@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { z } from "zod";
 import { activeJob, assertRole, availableWorker, isAvailable, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 
@@ -44,6 +45,8 @@ export async function workerRecords(workerIds: string[]) {
   );
 }
 
+const yearsOf = (profile: { categories: { yearsOfExperience: number }[] }) => Math.max(0, ...profile.categories.map((item) => item.yearsOfExperience));
+
 async function cards(where: Prisma.WorkerProfileWhereInput): Promise<WorkerCard[]> {
   const workers = await db.workerProfile.findMany({ where, select: cardSelect, orderBy: { user: { name: "asc" } } });
   const records = await workerRecords(workers.map((worker) => worker.id));
@@ -52,7 +55,7 @@ async function cards(where: Prisma.WorkerProfileWhereInput): Promise<WorkerCard[
     name: worker.user.name,
     isAvailable: isAvailable(worker),
     bio: worker.bio,
-    years: Math.max(0, ...worker.categories.map((item) => item.yearsOfExperience)),
+    years: yearsOf(worker),
     categories: worker.categories.map((item) => item.category),
     areas: worker.serviceAreas.map((item) => item.area),
     ...records.get(worker.id)!,
@@ -119,7 +122,10 @@ export async function ownProfile(viewer: Viewer) {
   return { profile, categories, areas, record: records.get(viewer.id)!, reviews };
 }
 
-/** Profiles waiting for an administrator, oldest first. `revision` is the version on screen. */
+/** What `submitProfile` saves of every version. */
+const snapshot = z.object({ bio: z.string().nullable(), yearsOfExperience: z.number(), categories: z.array(z.object({ id: z.string() })) });
+
+/** Profiles waiting for an administrator, oldest first. `revision` is the version on screen, `before` the approved one, as far as it differs. */
 export async function pendingProfiles(viewer: Viewer) {
   assertRole(viewer, "SUPER_ADMIN");
   const profiles = await db.workerProfile.findMany({
@@ -127,16 +133,38 @@ export async function pendingProfiles(viewer: Viewer) {
     orderBy: { submittedAt: "asc" },
     select: { ...cardSelect, user: { select: { name: true, email: true } }, submittedAt: true, submittedRevision: true, approvedRevision: true },
   });
+  const [approved, trades] = await Promise.all([
+    db.workerSubmission.findMany({
+      where: { OR: profiles.flatMap(({ id, approvedRevision }) => (approvedRevision === null ? [] : [{ workerId: id, revision: approvedRevision }])) },
+      select: { workerId: true, snapshotData: true },
+    }),
+    // Also those that are switched off by now.
+    db.serviceCategory.findMany({ orderBy: { displayOrder: "asc" }, select: { id: true, nameAr: true, nameEn: true } }),
+  ]);
+  /** Areas are left out: they need no check. Null when the approved version was not saved. */
+  const before = (profile: (typeof profiles)[number]) => {
+    const { data } = snapshot.safeParse(approved.find(({ workerId }) => workerId === profile.id)?.snapshotData);
+    if (!data) return null;
+    const had = data.categories.map(({ id }) => id);
+    const has = profile.categories.map(({ category }) => category.id);
+    const sameTrades = had.length === has.length && had.every((id) => has.includes(id));
+    return {
+      categories: sameTrades ? null : trades.filter(({ id }) => had.includes(id)),
+      years: data.yearsOfExperience === yearsOf(profile) ? null : data.yearsOfExperience,
+      bio: (data.bio ?? "") === (profile.bio ?? "") ? null : (data.bio ?? ""),
+    };
+  };
   return profiles.map((profile) => ({
     id: profile.id,
     name: profile.user.name,
     email: profile.user.email,
     bio: profile.bio,
-    years: Math.max(0, ...profile.categories.map((item) => item.yearsOfExperience)),
+    years: yearsOf(profile),
     categories: profile.categories.map((item) => item.category),
     areas: profile.serviceAreas.map((item) => item.area),
     submittedAt: profile.submittedAt,
     revision: profile.submittedRevision ?? 0,
     approvedBefore: profile.approvedRevision !== null,
+    before: before(profile),
   }));
 }

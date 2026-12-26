@@ -52,6 +52,9 @@ export type RequestEvent = (typeof requestEvents)[number];
 
 /** What administrators decide about a person. `people.decisions` in src/messages has the texts. */
 export const personEvents = [
+  "PROFILE_APPROVED",
+  "PROFILE_RETURNED",
+  "PROFILE_REJECTED",
   "WORKER_SUSPENDED",
   "WORKER_REINSTATED",
   "ACCOUNT_SWITCHED_OFF",
