@@ -20,6 +20,9 @@ const day = 24 * hour;
 /** Nobody gets more mails than this in an hour, however many visitors ask for them. */
 const MAX_RESET_MAILS = 3;
 
+/** Ends all links to a new password that this person was sent. */
+const endResetLinks = async (userId: string) => void (await db.verification.deleteMany({ where: { value: userId } }));
+
 export const authOptions = {
   database: prismaAdapter(db, { provider: "postgresql" }),
   trustedOrigins: previewAddresses,
@@ -29,8 +32,7 @@ export const authOptions = {
     maxPasswordLength: PASSWORD_LENGTH.max,
     resetPasswordTokenExpiresIn: hour,
     revokeSessionsOnPasswordReset: true,
-    // Also ends the other links this person was sent.
-    onPasswordReset: async ({ user }: { user: { id: string } }) => void (await db.verification.deleteMany({ where: { value: user.id } })),
+    onPasswordReset: ({ user }: { user: { id: string } }) => endResetLinks(user.id),
     ...(canSendMail() && {
       // The mail goes out after the answer. Otherwise the answer would take longer for an address that has an account.
       sendResetPassword: async ({ user, url, token }: { user: { email: string }; url: string; token: string }) => {
@@ -66,6 +68,14 @@ export const authOptions = {
               locale: context?.body?.locale === "en" ? "en" : "ar",
             },
           };
+        },
+      },
+    },
+    account: {
+      update: {
+        // A new password chosen in the account. After a link, Better Auth gives only a number here, and calls `onPasswordReset`.
+        after: async (account) => {
+          if (account?.userId) await endResetLinks(account.userId);
         },
       },
     },

@@ -82,6 +82,21 @@ describe("a forgotten password", () => {
     expect((await reset(second)).status).toBe(400);
   });
 
+  test("a new password chosen in the account ends the links too", async () => {
+    const { email } = await register();
+    await ask(email);
+    const token = tokenIn(await mail(email));
+    const login = await post("/sign-in/email", { email, password });
+    const cookie = login.headers.getSetCookie().map((line) => line.split(";")[0]).join("; ");
+
+    const wrong = await post("/change-password", { currentPassword: "not-my-password", newPassword }, { cookie });
+    expect([wrong.status, await resetLinkWorks(token)]).toEqual([400, true]);
+    expect((await post("/change-password", { currentPassword: password, newPassword, revokeOtherSessions: true }, { cookie })).status).toBe(200);
+    expect(await resetLinkWorks(token)).toBe(false);
+    expect((await reset(token, "a-third-password")).status).toBe(400);
+    expect(await logIn(email, newPassword)).toBe(200);
+  });
+
   test("the link works for an hour", async () => {
     const { email, user } = await register();
     await ask(email);

@@ -85,6 +85,7 @@ Administrators find everybody under "People", by name or email. Every decision i
 
 - The login page sends a link by mail. It works once, within one hour. Opening it does not use it up; choosing a password does.
 - The new password logs every device out and ends all other links. An account that is switched off stays off.
+- A new password chosen in the account ends the links too.
 - The answer is the same whether or not the address has an account, and also when the mail could not be sent.
 - One account gets at most three mails an hour, and one visitor can ask five times an hour.
 - The mail does not contain the name of the account. Whoever registers with somebody else's address could use it to write to them in our name.
