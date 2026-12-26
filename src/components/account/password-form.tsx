@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
 import { PASSWORD_LENGTH } from "@/domain/account";
 import { authRequest } from "../auth/request";
 import { useAuthForm } from "../auth/use-auth-form";
@@ -13,12 +14,15 @@ export function PasswordForm() {
   const t = useTranslations("account");
   const success = useTranslations("success");
   const toast = useToast();
+  const router = useRouter();
   const { form, pending, error, general } = useAuthForm(
     ["currentPassword", "newPassword"],
     (passwords) => authRequest("/change-password", { ...passwords, revokeOtherSessions: true }),
     (element) => {
       element.reset();
       toast(success("passwordChanged"));
+      // A new password also gives this browser a new login. The pages have to know it, see `keepDevice`.
+      router.refresh();
       return "stay";
     },
   );

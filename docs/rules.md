@@ -141,6 +141,14 @@ A unit of another owner can go back to the owner of the building:
 - When the owner changes the last day for offers, workers who were asked and have not declined get a notification with the new day, and so do those who sent an offer. Saving without a change tells nobody and adds nothing to the history.
 - A worker who declined a job can still send an offer until the last day.
 
+## Notifications while the app is closed
+
+- Everybody except administrators can turn them on for a phone or computer, on the page “Account”. The browser asks for permission only after that press.
+- Only what somebody waits for goes there. Owners: a new offer, an urgent report of a tenant, finished work that they check. Tenants: a worker was chosen, finished work that they check. Workers: an invitation to send an offer, and that their offer was chosen. Everything else is only in the app.
+- They can be read on a locked screen. So they say what happened and the title of the request, without names, prices or addresses.
+- They belong to a login. After logging out, a new password on another device, or when an administrator switches the account off, this device gets nothing any more. When somebody else logs in, they have to turn them on themselves. For the same person they go on after the next login, unless they logged out.
+- They come in the language the person last used on this device.
+
 ## Names and history
 
 - Names are saved without characters that nobody can see, and without vowel marks that have no letter in front of them. So two units that look the same have the same name, and a building can have each name only once. The names of units are saved with Latin digits, so “٢” is “2”.

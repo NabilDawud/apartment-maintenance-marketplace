@@ -42,6 +42,8 @@ export const errorCodes = [
   "OFFER_SENT",
   "TOO_EARLY",
   "ALREADY_RATED",
+  // notifications on a device
+  "UNKNOWN_PUSH_SERVICE",
   // worker profiles
   "PROFILE_CHANGED",
   "REASON_REQUIRED",

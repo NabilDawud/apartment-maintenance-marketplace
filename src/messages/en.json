@@ -669,6 +669,7 @@
     "title": "Notifications",
     "none": "No notifications yet. You hear here when something needs you or changes.",
     "readAll": "Mark all as read",
+    "urgent": "A tenant reported an urgent problem",
     "new": "New",
     "other": "Something changed",
     "reason": "Reason: {reason}",
@@ -720,6 +721,19 @@
       "workerProfileSubmitted": "A worker sent a profile to check",
       "workerProfileReviewed": "{decision, select, APPROVED {Your profile was approved. You can send offers now} CHANGES_REQUESTED {Your profile needs a change} REJECTED {Your profile was not approved} other {Your profile was checked}}"
     }
+  },
+  "device": {
+    "title": "Notifications on this device",
+    "what": "{role, select, OWNER {Here you learn at once, also when the app is closed, that an offer arrived, a problem is urgent or a repair is finished.} TENANT {Here you learn at once, also when the app is closed, that a worker was chosen or the repair is finished.} other {Here you learn at once, also when the app is closed, that you can send an offer or that your offer was chosen.}}",
+    "computer": "On a computer they arrive while the browser is running.",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "on": "On for this device, until you log out.",
+    "wait": "The first time, this can take up to a minute.",
+    "blocked": "The browser blocks notifications from this app. Allow them in the browser’s settings for this site, then come back here.",
+    "impossible": "This browser can’t show notifications from the app.",
+    "failed": "The browser could not turn them on or off. Check your connection and try again.",
+    "link": "Get important ones on this device, also when the app is closed"
   },
   "account": {
     "title": "Account",
@@ -930,6 +944,8 @@
     "ratingHidden": "Rating hidden",
     "ratingShown": "Rating shown again",
     "allRead": "All marked as read",
+    "deviceOn": "Notifications are on for this device",
+    "deviceOff": "Notifications are off for this device",
     "passwordChanged": "Password changed"
   },
   "errors": {
@@ -971,6 +987,7 @@
     "OFFER_SENT": "You already sent an offer. Withdraw it first.",
     "TOO_EARLY": "This is not possible yet.",
     "ALREADY_RATED": "You already rated this job.",
+    "UNKNOWN_PUSH_SERVICE": "This browser uses a service we don’t know, so it can’t get notifications from the app.",
     "PROFILE_CHANGED": "The profile changed or was already decided. Read the version now on the page.",
     "REASON_REQUIRED": "Write a short reason. The other person reads it.",
     "PRICE_TOO_HIGH": "Write a price of at most ₪{detail}."

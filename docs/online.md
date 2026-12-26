@@ -33,6 +33,27 @@ That is why the bell does not ask for its number all the time. It asks when some
 
 Sources: [Neon](https://neon.com/docs/introduction/plans), [Vercel](https://vercel.com/docs/plans/hobby).
 
+## Notifications while the app is closed
+
+People can turn on important notifications for their phone or computer on the page “Account”. The makers of the browsers (Google, Mozilla, Microsoft, Apple) deliver them. This costs nothing and needs no account there. Without the two settings below everything else works, and the app does not offer it.
+
+1. On your own computer, make a pair of keys:
+
+   ```sh
+   npx web-push generate-vapid-keys
+   ```
+
+2. In Vercel, set `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`, for production only, and deploy again. `BETTER_AUTH_URL` has to be the public address with `https://`.
+3. Keep the private key secret, and keep both. With new keys, everybody has to turn notifications on again.
+
+What to know:
+
+- On Android they arrive also when the browser is closed, on a computer only while the browser is running. On iPhones and iPads it does not work yet: they need the app on the home screen, and the app has no manifest for that.
+- A device belongs to a login, see [rules.md](rules.md). Devices that no longer exist are removed with the next notification.
+- The first notification can get lost when it is sent in the same second in which somebody turned them on.
+- The app only writes to the services listed in [push.ts](../src/domain/push.ts). When a browser uses another one, the person reads that this browser cannot get notifications.
+- When a device is not reached, Vercel's log says why, under “A device was not reached”. The app does not try again; the notification is in the app in any case.
+
 ## Checks before a merge
 
 GitHub checks every pull request with [.github/workflows/checks.yml](../.github/workflows/checks.yml): “Code” (lint and types), “Rules and database” and “Browser”. They use new, empty databases and no real settings. Merge only when all three are green. The same commands run on your own computer, see “Commands” in the [README](../README.md#commands).

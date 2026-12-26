@@ -61,7 +61,23 @@ model Session {
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  pushDevice PushDevice?
+
   @@index([userId])
+}
+
+/// A browser that shows important notifications also when the app is closed. It belongs to a login, not to a person:
+/// whatever ends the login (logging out, a new password, an account that is switched off) also ends this.
+model PushDevice {
+  id        String   @id @default(cuid())
+  /// The address of this browser at its maker. Whoever knows it and our keys can write to the browser.
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  locale    String
+  sessionId String   @unique
+  session   Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }
 
 model Account {
