@@ -14,7 +14,7 @@ test("an administrator finds a worker, suspends them, and lifts it again", async
   const page = await visit(boss, "/dashboard");
   await page.getByRole("link", { name: en.nav.people }).first().click();
   await page.getByLabel(en.people.search).fill(mark.toUpperCase());
-  await page.getByRole("button", { name: en.people.find }).click();
+  await page.getByRole("button", { name: en.ui.find }).click();
   await page.getByRole("link", { name: `Sami ${mark}` }).click();
   await page.getByRole("heading", { name: "Work profile: Approved" }).waitFor();
   await page.getByRole("button", { name: en.people.suspend }).click();

@@ -5,6 +5,10 @@
     "description": "Tenants report a problem, approved workers send offers, the owner chooses, and everyone follows the repair until the tenant confirms it."
   },
   "ui": {
+    "find": "Search",
+    "searchName": "Search by name",
+    "firstOf": "These are the first {shown} of {count}. Search by name to find the others.",
+    "nobodyFound": "Nobody found. Check the spelling, or search for a part of the name.",
     "byline": "{name}, {date}",
     "passed": "{date} (passed)",
     "skip": "Skip to content",
@@ -622,7 +626,6 @@
   "people": {
     "title": "People",
     "search": "Name or email",
-    "find": "Search",
     "lists": {
       "all": "Everyone",
       "TENANT": "Tenants",

@@ -32,13 +32,18 @@ export function Urgent() {
   return <span className="rounded-plate bg-bad-wash px-2 py-0.5 text-sm font-semibold text-bad">{t("urgent")}</span>;
 }
 
-export function Rating({ rating, ratings }: { rating: number | null; ratings: number }) {
-  const t = useTranslations("workers");
-  if (rating === null) return <span className="text-muted">{t("noRating")}</span>;
+/** The same for parts of a page that get finished texts. */
+export function RatingText({ text, none }: { text: string | null; none: string }) {
+  if (text === null) return <span className="text-muted">{none}</span>;
   return (
     <span className="inline-flex items-center gap-1.5">
       <Star aria-hidden className="size-4 fill-ink" />
-      {t("rating", { rating: rating.toFixed(1), count: ratings })}
+      {text}
     </span>
   );
+}
+
+export function Rating({ rating, ratings }: { rating: number | null; ratings: number }) {
+  const t = useTranslations("workers");
+  return <RatingText text={rating === null ? null : t("rating", { rating: rating.toFixed(1), count: ratings })} none={t("noRating")} />;
 }

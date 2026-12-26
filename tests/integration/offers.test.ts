@@ -125,7 +125,7 @@ describe("a worker whose account was switched off", () => {
   test("is not listed, invited or chosen", async () => {
     const { owner, request, plumber, offerId, tenderId, category } = await repair("offered");
     await db.user.update({ where: { id: plumber.id }, data: { isActive: false } });
-    expect(await listWorkers(owner, category.id)).toHaveLength(0);
+    expect((await listWorkers(owner, { categoryId: category.id })).rows).toHaveLength(0);
     expect(await workerPage(owner, plumber.id)).toBeNull();
     expect((await requestDetails(owner, request.id))?.round?.offers[0].isAvailable).toBe(false);
     await refused(awardOffer(owner, offerId, 1), "WORKER_NOT_AVAILABLE");

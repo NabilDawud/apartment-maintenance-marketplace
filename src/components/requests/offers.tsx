@@ -8,9 +8,10 @@ import { Link } from "@/i18n/navigation";
 import { awardOffer, changeTender, closeTender } from "@/server/actions/tenders";
 import type { OfferDetails, OpenRound } from "@/server/queries/requests";
 import { ActionDialog } from "../ui/dialog";
-import { CheckField, ChoiceField, TextField, type Choice } from "../ui/fields";
+import { CheckField, TextField } from "../ui/fields";
 import { Rating } from "../ui/marks";
 import { Messages } from "../ui/messages";
+import { WorkerChoices, type Candidate } from "./worker-choices";
 
 type OfferField = "totalAgorot" | "scopeInclusions" | "assumptions" | "duration" | "proposedDate" | "validUntil";
 
@@ -18,8 +19,9 @@ type OfferField = "totalAgorot" | "scopeInclusions" | "assumptions" | "duration"
 export type Everyone = { region: string | null; hint: string | null };
 
 /** Offers under each other with their prices and dates in columns, cheapest first. */
-export function Offers({ round, moreWorkers, everyone, hasTenant }: { round: OpenRound; /** Approved workers who were not asked yet. */ moreWorkers: Choice[]; everyone: Everyone; hasTenant: boolean }) {
+export function Offers({ round, moreWorkers, everyone, hasTenant }: { round: OpenRound; /** Approved workers who were not asked yet. */ moreWorkers: Candidate[]; everyone: Everyone; hasTenant: boolean }) {
   const t = useTranslations("tender");
+  const workers = useTranslations("workers");
   const locale = useLocale();
   return (
     <section id="offers">
@@ -31,7 +33,7 @@ export function Offers({ round, moreWorkers, everyone, hasTenant }: { round: Ope
       </p>
       <div className="mt-3 flex flex-wrap gap-x-5 gap-y-3">
         <ActionDialog label={t("change")} title={t("changeTitle")} action={changeTender} fields={{ tenderId: round.id }} submit={useTranslations("ui")("save")}>
-          {!round.isPublic && moreWorkers.length > 0 && <ChoiceField name="workerIds" legend={t("who")} choices={moreWorkers} many columns="" />}
+          {!round.isPublic && moreWorkers.length > 0 && <WorkerChoices legend={t("who")} workers={moreWorkers} noRating={workers("noRating")} />}
           {!round.isPublic && <CheckField name="openToAll" label={everyone.region ? t("openToAllNear", { area: everyone.region }) : t("openToAll")} hint={everyone.hint} />}
           <TextField name="deadline" type="date" {...upcomingDays()} defaultValue={round.deadline ? dateInput(round.deadline) : ""} label={t("deadline")} optional />
         </ActionDialog>

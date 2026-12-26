@@ -202,12 +202,14 @@ type ChoiceProps = {
   defaultValue?: string | string[];
   /** Depends on the room for the choices (`@lg:`), not on the screen: the same field stands in wide and narrow places. */
   columns?: string;
-  onChange?: (value: string) => void;
+  onChange?: (value: string, isChosen: boolean) => void;
   error?: string | null;
+  /** Stands between the question and the choices. */
+  search?: ReactNode;
 };
 
 /** Choices as large targets: easier to press on a phone than a drop-down list. */
-export function ChoiceField({ name, legend, hint, choices, many, defaultValue, columns = "@md:grid-cols-2", onChange, error: outerError }: ChoiceProps) {
+export function ChoiceField({ name, legend, hint, choices, many, defaultValue, columns = "@md:grid-cols-2", onChange, error: outerError, search }: ChoiceProps) {
   const id = useId();
   const formError = useError(name);
   const error = outerError ?? formError;
@@ -216,6 +218,7 @@ export function ChoiceField({ name, legend, hint, choices, many, defaultValue, c
     <fieldset className="@container grid gap-1" aria-describedby={describedBy(id, hint, error)}>
       <legend className="font-medium">{legend}</legend>
       <Hint id={id}>{hint}</Hint>
+      {search}
       <div className={`mt-1 grid gap-2.5 ${columns}`}>
         {choices.map((choice) => (
           <label
@@ -227,7 +230,7 @@ export function ChoiceField({ name, legend, hint, choices, many, defaultValue, c
               name={name}
               value={choice.value}
               defaultChecked={chosen.includes(choice.value)}
-              onChange={() => onChange?.(choice.value)}
+              onChange={(event) => onChange?.(choice.value, event.target.checked)}
               className="size-5 shrink-0 accent-plate outline-none"
             />
             {choice.icon}

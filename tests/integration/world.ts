@@ -39,6 +39,17 @@ export async function worker(categoryId: string, name = "worker", approved = tru
   return viewer;
 }
 
+/** Approved workers without the steps of a real one, because it is about their number. */
+export async function manyWorkers(categoryId: string, names: string[]) {
+  const areaId = await region();
+  const ids = names.map(() => randomUUID());
+  await db.user.createMany({ data: ids.map((id, index) => ({ id, name: names[index], role: "WORKER", email: `${id}@example.test` })) });
+  await db.workerProfile.createMany({ data: ids.map((id) => ({ id, status: "APPROVED" })) });
+  await db.workerCategory.createMany({ data: ids.map((workerId) => ({ workerId, categoryId, yearsOfExperience: 3 })) });
+  await db.workerServiceArea.createMany({ data: ids.map((workerId) => ({ workerId, areaId })) });
+  return ids;
+}
+
 export async function home() {
   const owner = await person("OWNER", "Owner");
   const tenant = await person("TENANT", "Tenant");

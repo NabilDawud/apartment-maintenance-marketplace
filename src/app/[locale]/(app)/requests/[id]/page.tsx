@@ -10,10 +10,11 @@ import { NextStep } from "@/components/requests/next-step";
 import { Offers, type Everyone } from "@/components/requests/offers";
 import { RatingForm } from "@/components/requests/rating-form";
 import { StageStrip } from "@/components/requests/stage-strip";
+import type { Candidate } from "@/components/requests/worker-choices";
 import { Page, Panel } from "@/components/shell/page";
 import { ActionDialog } from "@/components/ui/dialog";
-import { TextArea, type Choice } from "@/components/ui/fields";
-import { PlacePlate, Rating, Urgent } from "@/components/ui/marks";
+import { TextArea } from "@/components/ui/fields";
+import { PlacePlate, Urgent } from "@/components/ui/marks";
 import { upcomingDays } from "@/domain/dates";
 import { limits } from "@/domain/limits";
 import { isOpen } from "@/domain/request-flow";
@@ -21,7 +22,7 @@ import { nameIn, namesIn } from "@/i18n/names";
 import { redirect } from "@/i18n/navigation";
 import { cancelRequest, rejectRequest } from "@/server/actions/requests";
 import { pastJob, requestDetails, type RequestDetails } from "@/server/queries/requests";
-import { listWorkers, type WorkerCard } from "@/server/queries/workers";
+import { workersOfTrade, type TradeWorker } from "@/server/queries/workers";
 import { requireViewer } from "@/server/session";
 
 const load = cache(async (id: string) => {
@@ -41,23 +42,18 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/requests
 
 export default async function RequestPage({ params }: PageProps<"/[locale]/requests/[id]">) {
   const { viewer, request } = await load((await params).id);
-  const [t, list, tender, locale] = await Promise.all([getTranslations("request"), getTranslations("requests"), getTranslations("tender"), getLocale()]);
+  const [t, list, tender, ofWorkers, locale] = await Promise.all([getTranslations("request"), getTranslations("requests"), getTranslations("tender"), getTranslations("workers"), getLocale()]);
   const { round, can } = request;
   const { region } = request.building;
-  const isNear = (worker: WorkerCard) => !region || worker.areas.some(({ id }) => id === region.id);
-  const found = can.findWorker || round ? await listWorkers(viewer, request.category.id) : [];
+  const isNear = (worker: TradeWorker) => !region || worker.areas.some(({ id }) => id === region.id);
+  // A round for everyone has nobody to choose.
+  const found = can.findWorker || (round && !round.isPublic) ? await workersOfTrade(viewer, request.category.id) : [];
   const workers = [...found.filter(isNear), ...found.filter((worker) => !isNear(worker))];
-  const asChoice = (worker: WorkerCard): Choice => ({
-    value: worker.id,
-    label: worker.name,
-    hint: (
-      <>
-        <Rating rating={worker.rating} ratings={worker.ratings} />
-        <br />
-        {namesIn(locale, worker.areas)}
-        {!isNear(worker) && ` (${tender("far")})`}
-      </>
-    ),
+  const asCandidate = (worker: TradeWorker): Candidate => ({
+    id: worker.id,
+    name: worker.name,
+    rating: worker.rating === null ? null : ofWorkers("rating", { rating: worker.rating.toFixed(1), count: worker.ratings }),
+    place: `${namesIn(locale, worker.areas)}${isNear(worker) ? "" : ` (${tender("far")})`}`,
   });
   const everyone = {
     region: region && nameIn(locale, region),
@@ -84,12 +80,12 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
       <div className="mt-8 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_1fr]">
         <div className="grid min-w-0 content-start gap-5">
           <NextStep request={request} viewer={viewer}>
-            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} workers={workers.map(asChoice)} everyone={everyone} category={nameIn(locale, request.category)} />}
+            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} workers={workers.map(asCandidate)} everyone={everyone} category={nameIn(locale, request.category)} />}
           </NextStep>
           {can.rate && <Rate requestId={request.id} />}
           {round && (
             <div className="mt-7">
-              <Offers round={round} hasTenant={request.tenant !== "none"} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asChoice)} everyone={everyone} />
+              <Offers round={round} hasTenant={request.tenant !== "none"} moreWorkers={workers.filter((worker) => !invited.has(worker.id)).map(asCandidate)} everyone={everyone} />
             </div>
           )}
         </div>
@@ -113,8 +109,8 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
   );
 }
 
-async function Ask({ requestId, texts, workers, everyone, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; workers: Choice[]; everyone: Everyone; category: string }) {
-  const t = await getTranslations("tender");
+async function Ask({ requestId, texts, workers, everyone, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; workers: Candidate[]; everyone: Everyone; category: string }) {
+  const [t, ofWorkers] = await Promise.all([getTranslations("tender"), getTranslations("workers")]);
   return (
     <AskForm
       requestId={requestId}
@@ -128,6 +124,7 @@ async function Ask({ requestId, texts, workers, everyone, category }: { requestI
         publicHint: everyone.hint,
         workers: t("workers", { category }),
         noWorkers: t("noWorkers", { category }),
+        noRating: ofWorkers("noRating"),
         name: t("name"),
         nameHint: t("nameHint"),
         brief: t("brief"),
