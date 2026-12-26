@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Unit } from "@prisma/client";
 import type { Place } from "@/domain/places";
 import type { Viewer } from "@/server/access";
@@ -23,24 +23,26 @@ export async function town() {
   const landlord = await person("OWNER", "عبد الرحيم المصري");
   const tenant = await person("TENANT", "Mohammed Abu-Ghazaleh");
 
-  async function plumber(name: string, isApproved = true) {
+  async function plumber(name: string, isApproved = true, places = areas) {
     const viewer = await person("WORKER", name);
     const bio = "Licensed plumber. I bring my own tools and spare parts, and I clean up when the work is done.";
-    await submitProfile(viewer, { bio, yearsOfExperience: 12, categoryIds: [categories.PLUMBING, categories.HVAC, categories.APPLIANCES], areaIds: areas.map((area) => area.id) });
+    await submitProfile(viewer, { bio, yearsOfExperience: 12, categoryIds: [categories.PLUMBING, categories.HVAC, categories.APPLIANCES], areaIds: places.map((area) => area.id) });
     if (isApproved) await reviewProfile(admin, viewer.id, 1, "APPROVED", null);
     return viewer;
   }
   const worker = await plumber("Abdulrahman Mustafa al-Natsheh");
-  const workers = [worker, await plumber("محمود عبد الفتاح القواسمي"), await plumber("Bethlehem Heating and Plumbing")];
+  const workers = [worker, await plumber("محمود عبد الفتاح القواسمي"), await plumber("Bethlehem Heating and Plumbing", true, areas.slice(1))];
   await plumber("Yousef Barghouti", false);
 
   async function building(name: string, address: string, area: string, labels: string[], floor: string | null) {
-    return createBuilding(owner, { name, address, area, canManageUnitRequests: true }, { labels, type: "APARTMENT", floor });
+    return createBuilding(owner, { name, address, area, regionId: areas[0].id, canManageUnitRequests: true }, { labels, type: "APARTMENT", floor });
   }
   const olive = await building("Olive Tower", "12 Jaffa Street, opposite the post office", "Ramallah", ["A01", "A02", "A03"], "1");
   await addUnits(owner, olive.id, { labels: ["Roof apartment"], type: "APARTMENT", floor: "roof" });
   await addUnits(owner, olive.id, { labels: ["Shop 1", "Bakery"], type: "SHOP", floor: null });
   const hope = await building("مبنى الأمل السكني", "شارع القدس، مقابل المدرسة الثانوية", "رام الله والبيرة", ["1", "2", "3", "الطابق الأرضي"], null);
+  // From before owners chose the part of the country.
+  await db.building.update({ where: { id: hope.id }, data: { regionId: null } });
   await building("Cedar House Residence", "3 Sea Road", "Jenin", ["101", "102", "201", "202"], "2");
   const unit = async (buildingId: string, label: string) => db.unit.findFirstOrThrow({ where: { buildingId, label } });
 
@@ -166,10 +168,14 @@ export async function town() {
   const { internalAdapter } = await auth.$context;
   await internalAdapter.createVerificationValue({ identifier: `reset-password:${link}`, value: tenant.id, expiresAt: new Date(Date.now() + 3_600_000) });
 
+  // A link to another address is on its way.
+  const emailLink = randomUUID();
+  await db.emailLink.create({ data: { id: createHash("sha256").update(emailLink).digest("hex"), userId: owner.id, email: `samira.haddad-khoury.${owner.id}@example.test` } });
+
   return {
     people: { admin, owner, landlord, tenant, former, next, worker, electrician },
     /** For addresses such as `/properties/{olive}`. */
-    ids: { olive: olive.id, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, stairs, lift, vacant, finished: finished[0], unrated: finished[2], tender: tenderId, invited, link },
+    ids: { olive: olive.id, hope: hope.id, emailLink, code: homes.a01.joinCode, worker: worker.id, stopped: stopped.id, rated: workers[2].id, owner: owner.id, left, reported, offered, waiting, planned, replaced, lost, checking, running, twice, stairs, lift, vacant, finished: finished[0], unrated: finished[2], tender: tenderId, invited, link },
   };
 }
 

@@ -1,19 +1,19 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { limits } from "@/domain/limits";
 import { openTender } from "@/server/actions/tenders";
 import { ActionForm, SubmitButton } from "../ui/action-form";
 import { ChoiceField, TextArea, TextField, type Choice } from "../ui/fields";
 
-type Labels = Record<"who" | "invited" | "public" | "workers" | "noWorkers" | "name" | "nameHint" | "brief" | "briefHint" | "deadline" | "ask", string>;
+type Labels = Record<"who" | "invited" | "public" | "workers" | "noWorkers" | "name" | "nameHint" | "brief" | "briefHint" | "deadline" | "ask", string> & { publicHint: string | null };
 
-/** Asks workers for offers: chosen ones, or everyone in the trade. */
+/** Asks workers for offers: chosen ones, or everyone in the trade who works there. */
 export function AskForm({ requestId, title, brief, days, workers, labels }: { requestId: string; title: string; brief: string; days: { min: string; max: string }; workers: Choice[]; labels: Labels }) {
   const [mode, setMode] = useState(workers.length ? "INVITED" : "PUBLIC");
-  const choices: { value: string; label: ReactNode }[] = [
+  const choices: Choice[] = [
     { value: "INVITED", label: labels.invited },
-    { value: "PUBLIC", label: labels.public },
+    { value: "PUBLIC", label: labels.public, hint: labels.publicHint },
   ];
   return (
     <ActionForm action={openTender} fields={{ requestId }} className="grid gap-6">

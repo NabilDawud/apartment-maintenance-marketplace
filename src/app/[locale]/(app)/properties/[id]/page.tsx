@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { Archive, Pencil, Undo2 } from "lucide-react";
 import type { Metadata } from "next";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Facade } from "@/components/building/facade";
 import { BuildingFields, UnitTypeAndFloor } from "@/components/properties/building-form";
@@ -13,10 +13,11 @@ import { ActionDialog } from "@/components/ui/dialog";
 import { TextArea, TextField } from "@/components/ui/fields";
 import { Light, Plate } from "@/components/ui/marks";
 import { limits } from "@/domain/limits";
-import { isolate } from "@/i18n/names";
+import { isolate, nameIn } from "@/i18n/names";
 import { Link } from "@/i18n/navigation";
 import { addUnits, archiveBuilding, archiveUnit, returnUnit, updateBuilding, updateUnit } from "@/server/actions/properties";
 import { buildingDetails, type BuildingDetails, type Light as LightState } from "@/server/queries/properties";
+import { activeAreas } from "@/server/queries/workers";
 import { requireViewer } from "@/server/session";
 
 const load = cache(async (id: string) => {
@@ -31,7 +32,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/properti
 
 export default async function BuildingPage({ params }: PageProps<"/[locale]/properties/[id]">) {
   const building = await load((await params).id);
-  const [t, ui, requests] = await Promise.all([getTranslations("properties"), getTranslations("ui"), getTranslations("requests")]);
+  const [t, ui, requests, locale, areas] = await Promise.all([getTranslations("properties"), getTranslations("ui"), getTranslations("requests"), getLocale(), activeAreas()]);
   const add = (look: "primary" | "secondary") => (
     <ActionDialog label={t("addUnits")} look={look} title={t("addUnits")} action={addUnits} fields={{ buildingId: building.id }} submit={t("addUnits")}>
       <TextArea name="labels" label={t("labels")} hint={t("labelsHint")} rows={2} maxLength={2000} />
@@ -47,13 +48,14 @@ export default async function BuildingPage({ params }: PageProps<"/[locale]/prop
           <bdi>{building.address}</bdi>
           <br />
           <bdi>{building.area}</bdi>
+          {building.region ? ` (${nameIn(locale, building.region)})` : <span className="mt-2 block">{t("noRegion")}</span>}
         </>
       }
       actions={
         <>
           {building.units.length > 0 && add("primary")}
           <ActionDialog label={t("edit")} title={t("editTitle")} action={updateBuilding} fields={{ buildingId: building.id }} submit={ui("save")}>
-            <BuildingFields building={building} />
+            <BuildingFields building={building} regions={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
           </ActionDialog>
         </>
       }

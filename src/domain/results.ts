@@ -49,6 +49,7 @@ export const successCodes = [
   "ratingShown",
   "allRead",
   "passwordChanged",
+  "linkSent",
   "deviceOn",
   "deviceOff",
 ] as const;

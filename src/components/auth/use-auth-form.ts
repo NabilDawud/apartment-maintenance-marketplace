@@ -11,6 +11,7 @@ type Problem<Field extends string> = { field: Field | null; code: AuthError };
 const fieldsOf: Partial<Record<AuthError, string[]>> = {
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: ["email"],
   INVALID_EMAIL: ["email"],
+  EMAIL_TAKEN: ["email"],
   PASSWORD_TOO_SHORT: ["password", "newPassword"],
   PASSWORD_TOO_LONG: ["password", "newPassword"],
   INVALID_NAME: ["name"],

@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { MAX_NAME, PASSWORD_LENGTH } from "@/domain/account";
 import { cleanName } from "@/domain/text";
 import { db } from "./db";
+import { emailLinks, endEmailLinks } from "./email-links";
 import { canSendMail, sendResetLink } from "./mail";
 
 /** What people can choose when they register. Administrators are created with `npm run db:provision-admin`. */
@@ -20,8 +21,11 @@ const day = 24 * hour;
 /** Nobody gets more mails than this in an hour, however many visitors ask for them. */
 const MAX_RESET_MAILS = 3;
 
-/** Ends all links to a new password that this person was sent. */
-const endResetLinks = async (userId: string) => void (await db.verification.deleteMany({ where: { value: userId } }));
+/**
+ * Ends all links this person was sent: to a new password, and to another address. Somebody who takes their account
+ * back with a new password must not lose it to a link that a stranger asked for before.
+ */
+const endLinks = (userId: string) => db.$transaction([endEmailLinks(db, userId), db.verification.deleteMany({ where: { value: userId } })]);
 
 export const authOptions = {
   database: prismaAdapter(db, { provider: "postgresql" }),
@@ -32,7 +36,11 @@ export const authOptions = {
     maxPasswordLength: PASSWORD_LENGTH.max,
     resetPasswordTokenExpiresIn: hour,
     revokeSessionsOnPasswordReset: true,
-    onPasswordReset: ({ user }: { user: { id: string } }) => endResetLinks(user.id),
+    onPasswordReset: async ({ user }: { user: { id: string } }) => {
+      await endLinks(user.id);
+      // The link came to the address of the account, so it is the right one.
+      await db.user.update({ where: { id: user.id }, data: { emailVerified: true } });
+    },
     ...(canSendMail() && {
       // The mail goes out after the answer. Otherwise the answer would take longer for an address that has an account.
       sendResetPassword: async ({ user, url, token }: { user: { email: string }; url: string; token: string }) => {
@@ -51,6 +59,7 @@ export const authOptions = {
       locale: { type: "string", required: true, defaultValue: "ar" },
     },
   },
+  plugins: canSendMail() ? [emailLinks] : [],
   // Names and languages change through our own form, which checks them.
   disabledPaths: ["/update-user"],
   databaseHooks: {
@@ -75,7 +84,7 @@ export const authOptions = {
       update: {
         // A new password chosen in the account. After a link, Better Auth gives only a number here, and calls `onPasswordReset`.
         after: async (account) => {
-          if (account?.userId) await endResetLinks(account.userId);
+          if (account?.userId) await endLinks(account.userId);
         },
       },
     },
@@ -106,6 +115,9 @@ export const authOptions = {
       "/change-password": { window: minute, max: 5 },
       "/request-password-reset": { window: hour, max: 5 },
       "/reset-password": { window: minute, max: 10 },
+      "/send-email-link": { window: minute, max: 5 },
+      "/send-new-email-link": { window: minute, max: 5 },
+      "/confirm-email": { window: minute, max: 10 },
     },
   },
 } satisfies BetterAuthOptions;

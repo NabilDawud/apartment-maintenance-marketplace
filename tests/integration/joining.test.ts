@@ -8,7 +8,7 @@ import { askToJoin, decideMembership, decideOwnership, endTenancy, returnUnit, w
 import { cancelRequest, createRequest } from "@/server/services/requests";
 import { switchOff, switchOn } from "@/server/services/people";
 import { addUnits, archiveBuilding, archiveUnit, createBuilding, updateUnit } from "@/server/services/properties";
-import { home, joinUnit, person, refused, repair, told, trade } from "./world";
+import { home, joinUnit, person, refused, region, repair, told, trade } from "./world";
 
 const pending = (tenant: Viewer) => db.membershipRequest.findFirstOrThrow({ where: { tenantId: tenant.id, state: "PENDING" } });
 
@@ -257,11 +257,11 @@ describe("giving a unit back to the owner of the building", () => {
 });
 
 describe("buildings and units", () => {
-  const details = { name: "Cedar House", address: "1 Main Street", area: "Nablus", canManageUnitRequests: false };
+  const details = async () => ({ name: "Cedar House", address: "1 Main Street", area: "Nablus", regionId: await region(), canManageUnitRequests: false });
 
   test("several units are added at once, and a repeated name is explained", async () => {
     const owner = await person("OWNER");
-    const building = await createBuilding(owner, details, null);
+    const building = await createBuilding(owner, await details(), null);
     await addUnits(owner, building.id, { labels: ["1", "2", "2", "3"], type: "APARTMENT", floor: "1" });
     expect(await db.unit.count({ where: { buildingId: building.id } })).toBe(3);
     await expect(addUnits(owner, building.id, { labels: ["3", "4"], type: "APARTMENT", floor: null })).rejects.toMatchObject({ code: "LABEL_TAKEN", detail: "3" });

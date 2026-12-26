@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
+import { EmailSettings } from "@/components/account/email-settings";
 import { PasswordForm } from "@/components/account/password-form";
 import { DeviceSwitch } from "@/components/device/device-switch";
 import { LogOutButton } from "@/components/shell/log-out";
@@ -11,6 +12,8 @@ import { MAX_NAME } from "@/domain/account";
 import { Link } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { saveName } from "@/server/actions/account";
+import { emailOf } from "@/server/email-links";
+import { canSendMail } from "@/server/mail";
 import { pushKey } from "@/server/push";
 import { deviceOf } from "@/server/services/devices";
 import { getLogin, requireViewer } from "@/server/session";
@@ -30,9 +33,11 @@ export default async function AccountPage() {
       <Section title={t("details")}>
         <Panel>
           <Facts className="mb-5 sm:grid-cols-2 [&>*]:border-t-0 [&>*]:pt-0">
-            <Fact label={t("email")}>
-              <bdi>{viewer.email}</bdi>
-            </Fact>
+            {!canSendMail() && (
+              <Fact label={t("email")}>
+                <bdi>{viewer.email}</bdi>
+              </Fact>
+            )}
             <Fact label={t("role")}>{roles(viewer.role)}</Fact>
           </Facts>
           <ActionForm action={saveName} keep className="grid gap-5">
@@ -43,6 +48,14 @@ export default async function AccountPage() {
           </ActionForm>
         </Panel>
       </Section>
+
+      {canSendMail() && (
+        <Section title={t("emailTitle")} id="email">
+          <Panel>
+            <EmailSettings {...await emailOf(viewer.id)} />
+          </Panel>
+        </Section>
+      )}
 
       <Section title={t("language")}>
         <nav aria-label={t("language")} className="flex flex-wrap gap-2.5">

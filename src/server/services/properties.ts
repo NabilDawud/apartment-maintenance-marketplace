@@ -7,7 +7,7 @@ import { assertRole, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
 import { holdUnit, holdUnitsOf, rejectWaiting } from "./memberships";
 
-export type BuildingInput = { name: string; address: string; area: string; canManageUnitRequests: boolean };
+export type BuildingInput = { name: string; address: string; area: string; regionId: string; canManageUnitRequests: boolean };
 export type UnitsInput = { labels: string[]; type: UnitType; floor: string | null };
 
 const MAX_UNITS_AT_ONCE = 60;
@@ -31,9 +31,14 @@ async function insertUnits(tx: Tx, buildingId: string, ownerId: string, { labels
   return wanted.length;
 }
 
+async function assertRegion(tx: Tx, regionId: string) {
+  if (!(await tx.serviceArea.count({ where: { id: regionId, isActive: true } }))) throw new DomainError("INVALID_CHOICE", "regionId");
+}
+
 export async function createBuilding(viewer: Viewer, input: BuildingInput, units: UnitsInput | null) {
   assertRole(viewer, "OWNER");
   return db.$transaction(async (tx) => {
+    await assertRegion(tx, input.regionId);
     const building = await tx.building.create({ data: { ...input, ownerId: viewer.id, joinCode: newJoinCode() } });
     if (units?.labels.length) await insertUnits(tx, building.id, viewer.id, units);
     return building;
@@ -56,6 +61,7 @@ export async function addUnits(viewer: Viewer, buildingId: string, units: UnitsI
 
 export async function updateBuilding(viewer: Viewer, buildingId: string, input: BuildingInput) {
   await ownBuilding(db, viewer, buildingId);
+  await assertRegion(db, input.regionId);
   await db.building.update({ where: { id: buildingId }, data: input });
 }
 

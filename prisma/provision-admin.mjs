@@ -38,6 +38,8 @@ async function provision(db) {
     // From now on only the new password opens this account.
     await tx.session.deleteMany({ where: { userId: id } });
     await tx.account.deleteMany({ where: { userId: id } });
+    // A link from before could move the account to another address.
+    await tx.emailLink.deleteMany({ where: { userId: id } });
     await tx.account.create({ data: { userId: id, accountId: id, providerId: "credential", password: hash } });
   });
   console.log(`${email} is now an administrator.`);
