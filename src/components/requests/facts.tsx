@@ -25,7 +25,7 @@ export function RequestFacts({ request, viewer }: { request: RequestDetails; vie
           <bdi>{building.area}</bdi>
         </Fact>
         <Fact label={t("category")}>{nameIn(locale, request.category)}</Fact>
-        {viewer.role !== "OWNER" && <Fact label={t("owner")}><bdi>{request.ownerName}</bdi></Fact>}
+        {!request.ownsPlace && <Fact label={t("owner")}><bdi>{request.ownerName}</bdi></Fact>}
         {viewer.role !== "TENANT" && request.tenantName && (
           <Fact label={t("tenant")}>
             <bdi>{request.tenantName}</bdi>

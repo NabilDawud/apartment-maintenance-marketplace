@@ -2,6 +2,7 @@
 export const notificationKeys = [
   "maintenanceRequestCreated",
   "ownerReportedProblem",
+  "otherOwnerDecided",
   "requestCancelled",
   "requestRejected",
   "requestClosed",

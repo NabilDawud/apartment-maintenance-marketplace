@@ -65,7 +65,7 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
       <div className="mt-8 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_1fr]">
         <div className="grid min-w-0 content-start gap-5">
           <NextStep request={request} viewer={viewer}>
-            {can.findWorker && <Ask request={request} workers={workers.map(asChoice(locale))} category={nameIn(locale, request.category)} />}
+            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} workers={workers.map(asChoice(locale))} category={nameIn(locale, request.category)} />}
           </NextStep>
           {can.rate && <Rate requestId={request.id} />}
           {round && (
@@ -106,12 +106,12 @@ const asChoice = (locale: string) => (worker: WorkerCard): Choice => ({
   ),
 });
 
-async function Ask({ request, workers, category }: { request: RequestDetails; workers: Choice[]; category: string }) {
+async function Ask({ requestId, texts, workers, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; workers: Choice[]; category: string }) {
   const t = await getTranslations("tender");
   return (
     <AskForm
-      requestId={request.id}
-      brief={request.description}
+      requestId={requestId}
+      {...texts}
       days={upcomingDays()}
       workers={workers}
       labels={{
@@ -120,6 +120,8 @@ async function Ask({ request, workers, category }: { request: RequestDetails; wo
         public: t("public"),
         workers: t("workers", { category }),
         noWorkers: t("noWorkers", { category }),
+        name: t("name"),
+        nameHint: t("nameHint"),
         brief: t("brief"),
         briefHint: t("briefHint"),
         deadline: t("deadline"),

@@ -85,15 +85,21 @@ async function endJob(tx: Tx, viewer: Viewer, requestId: string, reason: string)
 
   const { workerId } = job.workOrder;
   const { acceptedOfferId } = await tx.workOrder.findUniqueOrThrow({ where: { id: job.workOrder.id }, select: { acceptedOfferId: true } });
-  const { procurementId } = await tx.offer.update({ where: { id: acceptedOfferId }, data: { state: "DECLINED" } });
+  const { procurementId, procurement } = await tx.offer.update({
+    where: { id: acceptedOfferId },
+    data: { state: "DECLINED" },
+    select: { procurementId: true, procurement: { select: { title: true } } },
+  });
+  // Workers who don't have the job read the title that the owner wrote for them.
+  const titleForWorkers = procurement.title ?? job.title;
   await tx.tenderInvitation.upsert({
     where: { procurementId_workerId: { procurementId, workerId } },
     create: { procurementId, workerId, response: "DECLINED" },
     update: { response: "DECLINED" },
   });
   const waiting = await reopenRound(tx, procurementId, now);
-  if (waiting) await notify(tx, waiting, "offerOpenAgain", job.workOrder.id, { tenderId: procurementId, requestTitle: job.title });
-  return { ...job, workerId, tenderId: procurementId };
+  if (waiting) await notify(tx, waiting, "offerOpenAgain", job.workOrder.id, { tenderId: procurementId, requestTitle: titleForWorkers });
+  return { ...job, workerId, tenderId: procurementId, titleForWorkers };
 }
 
 /** The worker does not come, or does not finish: the owner takes the job back and chooses someone else. */
@@ -103,7 +109,7 @@ export async function takeBackJob(viewer: Viewer, requestId: string, reason: str
     const job = await endJob(tx, viewer, requestId, reason);
     const event = await recordEvent(tx, viewer.id, requestId, "JOB_TAKEN_BACK", reason);
     // The worker can't open the request any more, but the page of the offer says what happened.
-    await notify(tx, job.workerId, "jobTakenBack", event.id, { tenderId: job.tenderId, requestTitle: job.title });
+    await notify(tx, job.workerId, "jobTakenBack", event.id, { tenderId: job.tenderId, requestTitle: job.titleForWorkers });
     await notify(tx, [...job.tenants, ...job.managers.filter((id) => id !== viewer.id)], "workerReplaced", event.id, job.params);
   });
 }
@@ -120,7 +126,7 @@ export async function giveBackJob(viewer: Viewer, requestId: string, reason: str
   });
 }
 
-/** The tenant can rate once they confirmed the work, the owner once the request is closed. Once each. */
+/** The tenant can rate once they confirmed the work, an owner once the request is closed. Once each, also when two owners handle the request. */
 export async function rateWorker(viewer: Viewer, requestId: string, rating: number, comment: string | null) {
   assertRole(viewer, "TENANT", "OWNER");
   const isTenant = viewer.role === "TENANT";
@@ -129,9 +135,10 @@ export async function rateWorker(viewer: Viewer, requestId: string, rating: numb
       const job = await jobFor(tx, viewer, requestId);
       if (!(isTenant ? ["TENANT_CONFIRMED", "CLOSED"] : ["CLOSED"]).includes(job.status)) throw new DomainError("TOO_EARLY");
       const data = { workOrderId: job.workOrder.id, workerId: job.workOrder.workerId, rating, comment };
-      if (isTenant) await tx.tenantFeedback.create({ data: { ...data, tenantId: viewer.id } });
-      else await tx.ownerFeedback.create({ data: { ...data, ownerId: viewer.id } });
-      await notify(tx, job.workOrder.workerId, isTenant ? "tenantFeedbackReceived" : "ownerFeedbackReceived", job.workOrder.id, { ...job.params, rating });
+      const { id } = isTenant
+        ? await tx.tenantFeedback.create({ data: { ...data, tenantId: viewer.id } })
+        : await tx.ownerFeedback.create({ data: { ...data, ownerId: viewer.id } });
+      await notify(tx, job.workOrder.workerId, isTenant ? "tenantFeedbackReceived" : "ownerFeedbackReceived", id, { ...job.params, rating });
     });
   } catch (error) {
     if (isUniqueError(error)) throw new DomainError("ALREADY_RATED");

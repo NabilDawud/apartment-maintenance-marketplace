@@ -122,7 +122,7 @@ export async function sendOfferMessage(viewer: Viewer, offerId: string, message:
       await notify(tx, managersOf(managed), "offerMessageReceived", sent.id, { requestId, requestTitle, actorName: viewer.name });
     } else {
       // Workers learn names once they are chosen.
-      await notify(tx, offer.workerId, "offerMessageReceived", sent.id, { tenderId: offer.procurementId, requestTitle });
+      await notify(tx, offer.workerId, "offerMessageReceived", sent.id, { tenderId: offer.procurementId, requestTitle: offer.procurement.title ?? requestTitle });
     }
   });
 }

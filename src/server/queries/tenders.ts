@@ -6,6 +6,7 @@ import { db } from "@/server/db";
 // Not the building, the unit, the address, or anyone's name.
 const publicFields = {
   id: true,
+  title: true,
   mode: true,
   state: true,
   areaSnapshot: true,
@@ -25,10 +26,10 @@ type Row = Prisma.ProcurementGetPayload<{ select: ReturnType<typeof rowSelect> }
 
 function toRow(row: Row, now: Date) {
   const [offer] = row.offers;
-  const { title, urgency, category } = row.request;
+  const { urgency, category } = row.request;
   return {
     id: row.id,
-    title,
+    title: row.title ?? row.request.title,
     urgency,
     category,
     area: row.areaSnapshot,

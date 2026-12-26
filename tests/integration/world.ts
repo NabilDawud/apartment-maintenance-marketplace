@@ -82,7 +82,7 @@ export async function repair(stage: Stage = "reported") {
   const order: Stage[] = ["reported", "offers", "offered", "chosen", "working", "finished"];
   const reached = (wanted: Stage) => order.indexOf(stage) >= order.indexOf(wanted);
   if (reached("offers")) {
-    await openTender(world.owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], brief: "Kitchen sink leak", deadline: days(3) });
+    await openTender(world.owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], title: "Leak under the sink", brief: "Kitchen sink leak", deadline: days(3) });
     world.tenderId = (await db.procurement.findFirstOrThrow({ where: { requestId: request.id } })).id;
   }
   if (reached("offered")) {

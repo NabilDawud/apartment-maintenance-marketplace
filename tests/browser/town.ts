@@ -56,7 +56,8 @@ export async function town() {
     return (await createRequest(tenant, { tenancyId: tenancy.id, categoryId: categories.PLUMBING, title, description, urgency: "URGENT" })).id;
   }
   async function ask(requestId: string, asker: Viewer = owner) {
-    await openTender(asker, { requestId, mode: "INVITED", workerIds: workers.map(({ id }) => id), brief: "Water drips from the bathroom ceiling. Second floor, there is a lift.", deadline: days(5) });
+    const { title } = await db.maintenanceRequest.findUniqueOrThrow({ where: { id: requestId } });
+    await openTender(asker, { requestId, mode: "INVITED", workerIds: workers.map(({ id }) => id), title, brief: "Water drips from the bathroom ceiling. Second floor, there is a lift.", deadline: days(5) });
     return (await db.procurement.findFirstOrThrow({ where: { requestId } })).id;
   }
   async function choose(requestId: string, chosen: Viewer) {
@@ -107,7 +108,7 @@ export async function town() {
   // An administrator had to step in: a worker is stopped in the middle of a job, a rating and a comment are hidden.
   const stopped = await plumber("Khaled Abu-Sneineh Emergency Repairs");
   const left = await report(homes.a01, "The boiler switches itself off at night");
-  await openTender(owner, { requestId: left, mode: "INVITED", workerIds: [stopped.id], brief: "The boiler stops at night. It is on the roof.", deadline: days(5) });
+  await openTender(owner, { requestId: left, mode: "INVITED", workerIds: [stopped.id], title: "The boiler switches itself off at night", brief: "The boiler stops at night. It is on the roof.", deadline: days(5) });
   const last = await db.procurement.findFirstOrThrow({ where: { requestId: left } });
   await submitOffer(stopped, last.id, offer());
   await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: last.id } })).id, 1);
@@ -153,7 +154,7 @@ export async function town() {
   await reviewProfile(admin, electrician.id, 1, "APPROVED", null);
   const vacant = await notice({ unitId: (await unit(hope.id, "2")).id }, "No electricity in the kitchen after the storm");
   for (const id of [lift, vacant]) {
-    await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [electrician.id], brief: "Please bring a ladder.", deadline: days(5) });
+    await openTender(owner, { requestId: id, mode: "INVITED", workerIds: [electrician.id], title: id === lift ? "The lift stops between two floors" : "No electricity in the kitchen after the storm", brief: "Please bring a ladder.", deadline: days(5) });
     const { id: procurementId } = await db.procurement.findFirstOrThrow({ where: { requestId: id } });
     await submitOffer(electrician, procurementId, offer());
     await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId } })).id, 1);

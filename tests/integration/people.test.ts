@@ -9,7 +9,7 @@ import { addComment, closeRequest } from "@/server/services/requests";
 import { submitOffer } from "@/server/services/offers";
 import { awardOffer, changeTender, openTender } from "@/server/services/tenders";
 import { confirmWork, finishWork, rateWorker, sendBackWork, startWork, takeBackJob } from "@/server/services/work";
-import { submitProfile } from "@/server/services/workers";
+import { reviewProfile, submitProfile } from "@/server/services/workers";
 import { days, offer, person, refused, repair, statusOf, told, worker } from "./world";
 
 const admin = () => person("SUPER_ADMIN", "Admin");
@@ -105,6 +105,29 @@ describe("suspending a worker", () => {
     await reinstateWorker(boss, plumber.id);
     expect(await statusOfWorker(plumber)).toBe("PENDING_REVIEW");
     expect((await pendingProfiles(boss)).map(({ id }) => id)).toContain(plumber.id);
+  });
+
+  test("when the same profile waits again, administrators are told, and the worker reads the second answer too", async () => {
+    const boss = await admin();
+    const { category } = await repair("reported");
+    const applicant = await worker(category.id, "Applicant", false);
+    const answers = async () =>
+      (await db.notification.findMany({ where: { recipientId: applicant.id, messageKey: "workerProfileReviewed" }, orderBy: { createdAt: "asc" } })).map(({ parameters }) => parameters);
+    const waiting = () => db.notification.findMany({ where: { recipientId: boss.id, messageKey: "workerProfileSubmitted", resourceId: { startsWith: applicant.id } }, select: { parameters: true } });
+
+    await reviewProfile(boss, applicant.id, 1, "CHANGES_REQUESTED", "Which licence?");
+    const before = (await waiting()).length;
+    await suspendWorker(boss, applicant.id, "Complaints");
+    await reinstateWorker(boss, applicant.id);
+    expect(await waiting()).toHaveLength(before + 1);
+    expect((await waiting()).at(-1)).toEqual({ parameters: { actorName: "Applicant" } });
+    await reviewProfile(boss, applicant.id, 1, "APPROVED", null);
+    expect(await answers()).toEqual([{ decision: "CHANGES_REQUESTED" }, { decision: "APPROVED" }]);
+
+    // An approved profile does not wait for anybody.
+    await suspendWorker(boss, applicant.id, "Complaints");
+    await reinstateWorker(boss, applicant.id);
+    expect(await waiting()).toHaveLength(before + 1);
   });
 
   test("workers whose approval was saved without its version come back approved", async () => {
@@ -354,7 +377,7 @@ test("asking for offers and choosing someone else works while a worker is stoppe
   const second = await worker(category.id, "Second");
   await switchOff(boss, plumber.id, "Complaints");
   await takeBackJob(owner, request.id, "Gone");
-  await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [second.id], brief: "Kitchen sink leak", deadline: days(3) });
+  await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [second.id], title: "Leak", brief: "Kitchen sink leak", deadline: days(3) });
   const tender = await db.procurement.findFirstOrThrow({ where: { requestId: request.id, state: "OPEN" } });
   await refused(changeTender(owner, tender.id, { workerIds: [plumber.id], openToAll: false, deadline: null }), "WORKER_NOT_AVAILABLE");
   await submitOffer(second, tender.id, offer());

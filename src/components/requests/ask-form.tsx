@@ -6,10 +6,10 @@ import { openTender } from "@/server/actions/tenders";
 import { ActionForm, SubmitButton } from "../ui/action-form";
 import { ChoiceField, TextArea, TextField, type Choice } from "../ui/fields";
 
-type Labels = Record<"who" | "invited" | "public" | "workers" | "noWorkers" | "brief" | "briefHint" | "deadline" | "ask", string>;
+type Labels = Record<"who" | "invited" | "public" | "workers" | "noWorkers" | "name" | "nameHint" | "brief" | "briefHint" | "deadline" | "ask", string>;
 
 /** Asks workers for offers: chosen ones, or everyone in the trade. */
-export function AskForm({ requestId, brief, days, workers, labels }: { requestId: string; brief: string; days: { min: string; max: string }; workers: Choice[]; labels: Labels }) {
+export function AskForm({ requestId, title, brief, days, workers, labels }: { requestId: string; title: string; brief: string; days: { min: string; max: string }; workers: Choice[]; labels: Labels }) {
   const [mode, setMode] = useState(workers.length ? "INVITED" : "PUBLIC");
   const choices: { value: string; label: ReactNode }[] = [
     { value: "INVITED", label: labels.invited },
@@ -26,6 +26,7 @@ export function AskForm({ requestId, brief, days, workers, labels }: { requestId
         </>
       )}
       {mode === "INVITED" && <ChoiceField name="workerIds" legend={labels.workers} choices={workers} many columns="" />}
+      <TextField name="title" label={labels.name} hint={labels.nameHint} maxLength={limits.requestTitle} defaultValue={title} />
       <TextArea name="brief" label={labels.brief} hint={labels.briefHint} maxLength={limits.brief} defaultValue={brief} />
       <TextField name="deadline" type="date" {...days} label={labels.deadline} optional className="max-w-xs" />
       <SubmitButton className="justify-self-start">{labels.ask}</SubmitButton>

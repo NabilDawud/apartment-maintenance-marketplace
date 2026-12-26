@@ -52,7 +52,7 @@ describe("replacing a worker who does not come", () => {
     expect(await requestDetails(owner, request.id)).toMatchObject({ round: null, work: null, can: { findWorker: true, takeBack: false, cancel: true } });
     expect(await told(second)).not.toContain("offerOpenAgain");
 
-    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], brief: "Leak", deadline: null });
+    await openTender(owner, { requestId: request.id, mode: "INVITED", workerIds: [plumber.id], title: "Leak", brief: "Leak", deadline: null });
     const [{ id: tenderId }] = (await tendersFor(plumber)).fresh;
     await submitOffer(plumber, tenderId, offer());
     await awardOffer(owner, (await db.offer.findFirstOrThrow({ where: { procurementId: tenderId } })).id, 1);

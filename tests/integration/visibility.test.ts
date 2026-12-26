@@ -161,7 +161,7 @@ describe("a building owner and a unit that belongs to someone else", () => {
     await askToJoin(landlord, world.unit.joinCode);
     const ask = await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id } });
     await decideOwnership(world.owner, ask.id, "APPROVED");
-    const tender = { requestId: world.request.id, mode: "INVITED" as const, workerIds: [world.plumber.id], brief: "Leak", deadline: null };
+    const tender = { requestId: world.request.id, mode: "INVITED" as const, workerIds: [world.plumber.id], title: "Leak", brief: "Leak", deadline: null };
 
     expect(await openRequests(world.owner)).toEqual([]);
     await refused(openTender(world.owner, tender), "NOT_FOUND");

@@ -5,7 +5,7 @@ import { RUNNING } from "@/domain/request-flow";
 import { activeJob, assertRole, managersOf, sharedComments, withManagers, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify, recordDecision } from "@/server/events";
-import { lockProfile } from "./workers";
+import { askForReview, lockProfile } from "./workers";
 
 const runningJobsOf = (workerId: string) => ({ status: { in: RUNNING }, workOrders: { some: { ...activeJob, workerId } } });
 
@@ -50,12 +50,13 @@ export async function suspendWorker(viewer: Viewer, workerId: string, reason: st
 export async function reinstateWorker(viewer: Viewer, workerId: string) {
   assertRole(viewer, "SUPER_ADMIN");
   await db.$transaction(async (tx) => {
-    const profile = await tx.workerProfile.findUnique({ where: { id: workerId }, select: { currentRevision: true, approvedRevision: true } });
+    const profile = await tx.workerProfile.findUnique({ where: { id: workerId }, select: { currentRevision: true, approvedRevision: true, user: { select: { name: true } } } });
     if (!profile) throw new DomainError("NOT_FOUND");
+    const isApproved = profile.approvedRevision === profile.currentRevision;
     const { count } = await tx.workerProfile.updateMany({
       where: { id: workerId, status: "SUSPENDED" },
       data: {
-        status: profile.approvedRevision === profile.currentRevision ? "APPROVED" : "PENDING_REVIEW",
+        status: isApproved ? "APPROVED" : "PENDING_REVIEW",
         decisionReason: null,
         decisionTime: new Date(),
         reviewedById: viewer.id,
@@ -64,6 +65,7 @@ export async function reinstateWorker(viewer: Viewer, workerId: string) {
     if (!count) throw new DomainError("ALREADY_DECIDED");
     const { id } = await recordDecision(tx, viewer.id, workerId, "WORKER_REINSTATED");
     await notify(tx, workerId, "workerReinstated", id);
+    if (!isApproved) await askForReview(tx, profile.user.name, `${workerId}:${id}`);
   });
 }
 
