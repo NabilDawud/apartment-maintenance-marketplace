@@ -5,6 +5,7 @@ import { assertRole, availableWorker, visibleRequests, type Tx, type Viewer } fr
 import { db, isUniqueError } from "@/server/db";
 import { notify, recordEvent } from "@/server/events";
 import { closeOpenTender, moveRequest, requestFor } from "./requests";
+import { holdWorker } from "./workers";
 
 /** Approved workers in this trade. With `ids`, all of them have to qualify. */
 async function qualifiedWorkers(tx: Tx, categoryId: string, ids?: string[]) {
@@ -113,6 +114,7 @@ export async function awardOffer(viewer: Viewer, offerId: string, version: numbe
       include: { procurement: { select: { requestId: true } } },
     });
     if (!offer) throw new DomainError("NOT_FOUND");
+    await holdWorker(tx, offer.workerId);
     if (!(await tx.workerProfile.count({ where: { ...availableWorker, id: offer.workerId } }))) throw new DomainError("WORKER_NOT_AVAILABLE");
 
     const tender = await tx.procurement.updateMany({

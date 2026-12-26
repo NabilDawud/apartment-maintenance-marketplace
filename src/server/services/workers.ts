@@ -1,6 +1,6 @@
 import type { ProfileStatus } from "@prisma/client";
 import { DomainError } from "@/domain/errors";
-import { assertRole, type Viewer } from "@/server/access";
+import { assertRole, type Tx, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { notify } from "@/server/events";
 
@@ -21,10 +21,18 @@ function isRepeated(saved: SavedProfile, input: ProfileInput) {
   );
 }
 
+/** Before a profile is read in order to change it: whoever comes second waits, and then reads what the first one saved. */
+export const lockProfile = (tx: Tx, workerId: string) => tx.$queryRaw`SELECT 1 FROM "WorkerProfile" WHERE "id" = ${workerId} FOR NO KEY UPDATE`;
+
+/** Before a worker gets a job: until that is saved, nobody can suspend them or switch their account off. */
+export const holdWorker = (tx: Tx, workerId: string) =>
+  tx.$queryRaw`SELECT 1 FROM "WorkerProfile" JOIN "User" USING ("id") WHERE "id" = ${workerId} FOR SHARE`;
+
 /** A changed profile goes to review. Until it is approved again, the worker cannot send offers. Returns whether anything was sent. */
 export async function submitProfile(viewer: Viewer, input: ProfileInput) {
   assertRole(viewer, "WORKER");
   return db.$transaction(async (tx) => {
+    await lockProfile(tx, viewer.id);
     const [categories, areas, current] = await Promise.all([
       tx.serviceCategory.findMany({ where: { id: { in: input.categoryIds }, isActive: true }, select: { id: true, code: true } }),
       tx.serviceArea.findMany({ where: { id: { in: input.areaIds }, isActive: true }, select: { id: true, code: true } }),
