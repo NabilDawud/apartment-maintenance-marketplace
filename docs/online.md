@@ -18,6 +18,10 @@ The app sends mail through [Resend](https://resend.com). Without it everything e
 
 When a mail cannot be sent, the visitor does not notice. The reason is in Vercel's log, under “A mail was not sent”.
 
+## Checks before a merge
+
+GitHub checks every pull request with [.github/workflows/checks.yml](../.github/workflows/checks.yml): “Code” (lint and types), “Rules and database” and “Browser”. They use new, empty databases and no real settings. Merge only when all three are green. The same commands run on your own computer, see “Commands” in the [README](../README.md#commands).
+
 ## New versions change the database by themselves
 
 Vercel runs `vercel-build` instead of `build`. After a production build it applies new migrations with [prisma/deploy.mjs](../prisma/deploy.mjs), and only then the new version goes online. Previews never change a database. When the build or a migration fails, the version before stays online.

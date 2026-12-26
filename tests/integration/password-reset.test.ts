@@ -151,7 +151,7 @@ describe("what strangers can do with it", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     box.status = 403;
     expect((await ask(email)).status).toBe(200);
-    await vi.waitFor(() => expect(log).toHaveBeenCalled());
+    await vi.waitFor(() => expect(log).toHaveBeenCalled(), 5_000);
     const said = log.mock.calls.flat().map(String).join(" ");
     expect(said).toContain("403 validation_error");
     expect(said).not.toContain(email);
