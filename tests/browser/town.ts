@@ -17,7 +17,7 @@ import { days, joinUnit, offer, person } from "../integration/world";
 /** People, buildings and repairs with names of real length, in both languages: enough to fill every page. */
 export async function town() {
   const categories = Object.fromEntries((await db.serviceCategory.findMany()).map((category) => [category.code, category.id]));
-  const areas = await db.serviceArea.findMany({ where: { code: { in: ["NORTH", "CENTER", "SOUTH"] } } });
+  const areas = await db.serviceArea.findMany({ where: { code: { startsWith: "GAZA_" } }, orderBy: { code: "asc" } });
   const admin = await person("SUPER_ADMIN", "Administrator");
   const owner = await person("OWNER", "Samira Haddad-Khoury");
   const landlord = await person("OWNER", "عبد الرحيم المصري");
@@ -41,7 +41,7 @@ export async function town() {
   await addUnits(owner, olive.id, { labels: ["Roof apartment"], type: "APARTMENT", floor: "roof" });
   await addUnits(owner, olive.id, { labels: ["Shop 1", "Bakery"], type: "SHOP", floor: null });
   const hope = await building("مبنى الأمل السكني", "شارع القدس، مقابل المدرسة الثانوية", "رام الله والبيرة", ["1", "2", "3", "الطابق الأرضي"], null);
-  // From before owners chose the part of the country.
+  // From before owners chose the area.
   await db.building.update({ where: { id: hope.id }, data: { regionId: null } });
   await building("Cedar House Residence", "3 Sea Road", "Jenin", ["101", "102", "201", "202"], "2");
   const unit = async (buildingId: string, label: string) => db.unit.findFirstOrThrow({ where: { buildingId, label } });

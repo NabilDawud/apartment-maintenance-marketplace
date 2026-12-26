@@ -54,7 +54,7 @@ export default async function ProfilePage() {
               defaultValue={profile?.categories.map((item) => item.categoryId)}
               choices={categories.map((category) => ({ value: category.id, label: nameIn(locale, category), icon: <CategoryIcon code={category.code} /> }))}
             />
-            <ChoiceField name="areaIds" legend={t("areas")} many columns="@lg:grid-cols-3" defaultValue={profile?.serviceAreas.map((item) => item.areaId)} choices={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
+            <ChoiceField name="areaIds" legend={t("areas")} hint={t("areasHint")} many defaultValue={profile?.serviceAreas.map((item) => item.areaId)} choices={areas.map((area) => ({ value: area.id, label: nameIn(locale, area) }))} />
             <TextField
               name="yearsOfExperience"
               type="text"

@@ -85,7 +85,7 @@ export async function reviewsOf(workerId: string) {
   );
 }
 
-/** The parts of the country, for workers and for buildings. */
+/** The areas of Gaza, for workers and for buildings. */
 export async function activeAreas() {
   return db.serviceArea.findMany({ where: { isActive: true }, orderBy: { code: "asc" }, select: { id: true, nameAr: true, nameEn: true } });
 }

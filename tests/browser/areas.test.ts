@@ -21,7 +21,7 @@ test("an owner asks the workers of the area, and sees who is from elsewhere", as
   await page.getByText(en.tender.noRegion).waitFor();
 });
 
-test("the owner of a building from before chooses its part of the country", async () => {
+test("the owner of a building from before chooses its area", async () => {
   const { owner, building } = await repair("reported");
   await db.building.update({ where: { id: building.id }, data: { regionId: null } });
   const page = await visit(owner, `/properties/${building.id}`);

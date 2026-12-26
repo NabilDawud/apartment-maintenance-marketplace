@@ -158,6 +158,7 @@ model ServiceCategory {
   requests         MaintenanceRequest[]
 }
 
+/// The areas of Gaza. The code puts them in order, from north to south.
 model ServiceArea {
   id       String  @id @default(cuid())
   code     String  @unique

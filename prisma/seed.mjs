@@ -10,10 +10,12 @@ const categories = [
   ["APPLIANCES", "أجهزة منزلية", "Appliances"],
 ];
 
+// The codes put them in order, from north to south. Khan Younis and Rafah belong to the south.
 const areas = [
-  ["NORTH", "الشمال", "North"],
-  ["CENTER", "الوسط", "Center"],
-  ["SOUTH", "الجنوب", "South"],
+  ["GAZA_1_NORTH", "شمال غزة", "North Gaza"],
+  ["GAZA_2_CITY", "غزة", "Gaza City"],
+  ["GAZA_3_CENTRAL", "الوسطى", "Central Gaza"],
+  ["GAZA_4_SOUTH", "الجنوب", "South Gaza"],
 ];
 
 for (const [code, nameAr, nameEn] of categories) {
