@@ -58,8 +58,7 @@ export async function tendersFor(viewer: Viewer) {
   const rows = await db.procurement.findMany({
     where: approved ? { OR: [openTendersFor(viewer.id), { state: "OPEN", ...mine }] } : { state: "OPEN", ...mine },
     select: rowSelect(viewer.id),
-    orderBy: { openedAt: "desc" },
-    take: 200,
+    orderBy: [{ openedAt: "desc" }, { id: "asc" }],
   });
   const all = rows.map((row) => toRow(row, now));
   // An expired offer goes back to the work that waits for an offer, as long as this person can update it.

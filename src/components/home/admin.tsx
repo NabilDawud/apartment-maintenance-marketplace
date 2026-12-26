@@ -2,7 +2,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { formatDate } from "@/domain/dates";
 import { namesIn } from "@/i18n/names";
 import type { Viewer } from "@/server/access";
-import { openRequests } from "@/server/queries/requests";
+import { openPage } from "@/server/queries/requests";
 import { pendingProfiles } from "@/server/queries/workers";
 import { PlainFacade } from "../building/facade";
 import { RequestRows } from "../requests/rows";
@@ -13,7 +13,7 @@ import { Row, Rows } from "../ui/rows";
 import { HomeBand, HomeContent } from "./band";
 
 export async function AdminHome({ viewer }: { viewer: Viewer }) {
-  const [t, locale, profiles, requests] = await Promise.all([getTranslations("home"), getLocale(), pendingProfiles(viewer), openRequests(viewer)]);
+  const [t, locale, profiles, { rows: requests }] = await Promise.all([getTranslations("home"), getLocale(), pendingProfiles(viewer), openPage(viewer)]);
   return (
     <>
       <HomeBand

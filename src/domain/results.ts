@@ -3,6 +3,7 @@ import type { ErrorCode } from "./errors";
 /** Short confirmations shown after an action. Each one has a message in src/messages (checked by a test). */
 export const successCodes = [
   "saved",
+  "unchanged",
   "requestSent",
   "requestCancelled",
   "requestRejected",

@@ -5,7 +5,7 @@ import { DomainError } from "@/domain/errors";
 import { FINISHED } from "@/domain/request-flow";
 import { assertRole, type Tx, type Viewer } from "@/server/access";
 import { db, isUniqueError } from "@/server/db";
-import { rejectWaiting } from "./memberships";
+import { holdUnit, holdUnitsOf, rejectWaiting } from "./memberships";
 
 export type BuildingInput = { name: string; address: string; area: string; canManageUnitRequests: boolean };
 export type UnitsInput = { labels: string[]; type: UnitType; floor: string | null };
@@ -62,6 +62,7 @@ export async function updateBuilding(viewer: Viewer, buildingId: string, input: 
 export async function archiveBuilding(viewer: Viewer, buildingId: string) {
   await db.$transaction(async (tx) => {
     await ownBuilding(tx, viewer, buildingId);
+    await holdUnitsOf(tx, buildingId);
     const [units, shared] = await Promise.all([
       tx.unit.count({ where: { buildingId, archivedAt: null, OR: [inUse, { ownerId: { not: viewer.id } }] } }),
       tx.maintenanceRequest.count({ where: { buildingId, status: { notIn: FINISHED } } }),
@@ -98,6 +99,7 @@ export async function updateUnit(viewer: Viewer, unitId: string, input: { label:
 
 export async function archiveUnit(viewer: Viewer, unitId: string) {
   await db.$transaction(async (tx) => {
+    await holdUnit(tx, unitId);
     const unit = await unitInOwnBuilding(tx, viewer, unitId);
     if (unit.ownerId !== viewer.id || (await tx.unit.count({ where: { id: unitId, ...inUse } }))) throw new DomainError("UNIT_IN_USE");
     await rejectWaiting(tx, viewer, { id: unitId });

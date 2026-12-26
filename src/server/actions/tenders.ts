@@ -19,12 +19,12 @@ export const openTender = formAction(async (viewer, form) => {
 });
 
 export const changeTender = formAction(async (viewer, form) => {
-  await tenders.changeTender(viewer, form.id("tenderId"), {
+  const isChanged = await tenders.changeTender(viewer, form.id("tenderId"), {
     workerIds: form.ids("workerIds"),
     openToAll: form.checked("openToAll"),
     deadline: form.optionalDate("deadline"),
   });
-  return "saved";
+  return isChanged ? "saved" : "unchanged";
 });
 
 export const closeTender = formAction(async (viewer, form) => {

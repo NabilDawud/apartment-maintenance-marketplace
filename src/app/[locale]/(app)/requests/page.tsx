@@ -8,7 +8,7 @@ import { pageNumber, Pages } from "@/components/ui/pages";
 import { Rows } from "@/components/ui/rows";
 import { isolate } from "@/i18n/names";
 import { placeToFilter } from "@/server/queries/properties";
-import { finishedRequests, openRequests } from "@/server/queries/requests";
+import { finishedRequests, openPage } from "@/server/queries/requests";
 import { requireViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -21,7 +21,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/[locale
   const finished = query.view === "finished";
   const page = pageNumber(query.page);
   const only = await placeToFilter(viewer, query);
-  const { rows, hasMore } = finished ? await finishedRequests(viewer, page, only?.place) : { rows: await openRequests(viewer, only?.place), hasMore: false };
+  const { rows, hasMore } = await (finished ? finishedRequests : openPage)(viewer, page, only?.place);
 
   const link = (view: "open" | "finished", toPage = 1) => ({
     pathname: "/requests",
@@ -53,7 +53,7 @@ export default async function RequestsPage({ searchParams }: PageProps<"/[locale
       ) : (
         <Empty>{finished ? t("noneFinished") : t(`noneOpen${viewer.role}`)}</Empty>
       )}
-      <Pages page={page} hasMore={hasMore} link={(toPage) => link("finished", toPage)} />
+      <Pages page={page} hasMore={hasMore} link={(toPage) => link(finished ? "finished" : "open", toPage)} />
     </Page>
   );
 }

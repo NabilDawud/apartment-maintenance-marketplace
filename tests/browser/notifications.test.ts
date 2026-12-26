@@ -27,10 +27,11 @@ test("older notifications are on the next page, and can be opened there", async 
   const viewer = await busyPerson();
   const page = await visit(viewer, "/notifications");
   const rows = page.locator("main li");
-  expect(await rows.count()).toBe(50);
+  // The page may show that it is loading first.
+  await expect.poll(() => rows.count()).toBe(50);
   await page.getByRole("link", { name: en.ui.next }).click();
   await page.waitForURL(/page=2/);
-  expect(await rows.count()).toBe(10);
+  await expect.poll(() => rows.count()).toBe(10);
   expect(await rows.last().innerText()).toMatch(/Request 1\W/);
   expect(await page.getByRole("link", { name: en.ui.next }).count()).toBe(0);
 

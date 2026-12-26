@@ -2,7 +2,9 @@
 
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { createContext, startTransition, useActionState, useContext, useEffect, useRef, type ReactNode } from "react";
+import { loginPath } from "@/domain/account";
 import { idle, type ActionState, type FormAction } from "@/domain/results";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button, buttonClass, type Look } from "./button";
@@ -114,8 +116,6 @@ export function ActionForm({ action, children, fields, className, keep, ask }: P
 /** Problems that do not belong to a field the person can see. */
 function FormError({ hidden }: { hidden: string[] }) {
   const t = useTranslations("errors");
-  const nav = useTranslations("nav");
-  const pathname = usePathname();
   const { state } = useFormState();
   const box = useRef<HTMLDivElement>(null);
 
@@ -129,13 +129,21 @@ function FormError({ hidden }: { hidden: string[] }) {
       <TriangleAlert aria-hidden className="mt-1 size-5 shrink-0" />
       <p>
         {t(state.code, { detail: state.detail ?? "" })}{" "}
-        {state.code === "SIGNED_OUT" && (
-          <Link className="font-semibold underline" href={{ pathname: "/login", query: { next: pathname } }}>
-            {nav("logIn")}
-          </Link>
-        )}
+        {state.code === "SIGNED_OUT" && <LogInAgain />}
       </p>
     </div>
+  );
+}
+
+/** Leads back to this page with everything in its address, such as a filter or a chosen unit. */
+function LogInAgain() {
+  const t = useTranslations("nav");
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  return (
+    <Link className="font-semibold underline" href={loginPath(query ? `${pathname}?${query}` : pathname)}>
+      {t("logIn")}
+    </Link>
   );
 }
 

@@ -58,8 +58,9 @@ const currentTenants = {
 const unitFields = { id: true, label: true, type: true, floor: true } as const;
 
 // Who answers a request to join: the unit's owner decides about tenants, the building's owner about unit owners.
-const tenantsAsking = (owner: Viewer) => ({ state: "PENDING", unit: { ownerId: owner.id } }) satisfies Prisma.MembershipRequestWhereInput;
-const ownersAsking = (owner: Viewer) => ({ state: "PENDING", unit: { building: { ownerId: owner.id } } }) satisfies Prisma.UnitOwnershipRequestWhereInput;
+// Somebody whose account is switched off waits until it is on again.
+const tenantsAsking = (owner: Viewer) => ({ state: "PENDING", tenant: { isActive: true }, unit: { ownerId: owner.id, archivedAt: null } }) satisfies Prisma.MembershipRequestWhereInput;
+const ownersAsking = (owner: Viewer) => ({ state: "PENDING", applicant: { isActive: true }, unit: { building: { ownerId: owner.id }, archivedAt: null } }) satisfies Prisma.UnitOwnershipRequestWhereInput;
 const askingCount = (owner: Viewer) => ({ select: { memberships: { where: tenantsAsking(owner) }, ownershipRequests: { where: ownersAsking(owner) } } });
 
 type AskedUnit = UnitFields & { _count: { memberships: number; ownershipRequests: number } };

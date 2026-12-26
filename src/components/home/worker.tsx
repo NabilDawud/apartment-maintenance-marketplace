@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { pageOf } from "@/domain/lists";
 import type { Viewer } from "@/server/access";
 import { openRequests } from "@/server/queries/requests";
 import { tendersFor } from "@/server/queries/tenders";
@@ -9,10 +10,10 @@ import { Section } from "../shell/page";
 import { TenderRows, TradeMark } from "../tenders/rows";
 import { ButtonLink } from "../ui/button";
 import { Row, Rows } from "../ui/rows";
-import { HomeBand, HomeContent } from "./band";
+import { HomeBand, HomeContent, RestLink } from "./band";
 
 export async function WorkerHome({ viewer }: { viewer: Viewer }) {
-  const [t, profiles, { profile }, jobs, tenders] = await Promise.all([getTranslations("home"), getTranslations("profile"), ownProfile(viewer), openRequests(viewer), tendersFor(viewer)]);
+  const [t, nav, profiles, { profile }, jobs, tenders] = await Promise.all([getTranslations("home"), getTranslations("nav"), getTranslations("profile"), ownProfile(viewer), openRequests(viewer), tendersFor(viewer)]);
   const status = profile?.status ?? "DRAFT";
   const mine = jobs.filter((job) => job.mine);
   const rest = jobs.filter((job) => !job.mine);
@@ -55,17 +56,29 @@ export async function WorkerHome({ viewer }: { viewer: Viewer }) {
                     action={t("workerReturnedAction")}
                   />
                 )}
-                <RequestRows rows={mine} />
-                <TenderRows rows={tenders.fresh} kind="fresh" />
+                <RequestRows rows={pageOf(mine).rows} />
+                <TenderRows rows={pageOf(tenders.fresh).rows} kind="fresh" />
               </Rows>
+              <RestLink of={mine} href="/requests">
+                {nav("jobs")}
+              </RestLink>
+              <RestLink of={tenders.fresh} href="/tenders">
+                {nav("tenders")}
+              </RestLink>
             </Section>
           )}
           {inProgress > 0 && (
             <Section title={t("others")}>
               <Rows>
-                <RequestRows rows={rest} />
-                <TenderRows rows={tenders.sent} kind="sent" />
+                <RequestRows rows={pageOf(rest).rows} />
+                <TenderRows rows={pageOf(tenders.sent).rows} kind="sent" />
               </Rows>
+              <RestLink of={rest} href="/requests">
+                {nav("jobs")}
+              </RestLink>
+              <RestLink of={tenders.sent} href="/tenders">
+                {nav("tenders")}
+              </RestLink>
             </Section>
           )}
         </HomeContent>

@@ -3,7 +3,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { Empty, Page } from "@/components/shell/page";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { pageNumber, Pages } from "@/components/ui/pages";
-import { formatDateTime } from "@/domain/dates";
+import { formatDate, formatDateTime } from "@/domain/dates";
 import type { NotificationKey, NotificationParams } from "@/domain/notifications";
 import { isolate } from "@/i18n/names";
 import { markAllRead, openNotification } from "@/server/actions/account";
@@ -64,7 +64,7 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/[l
                     <span>
                       <span className={`block text-lg leading-snug underline-offset-4 group-hover:underline ${row.isRead ? "" : "font-semibold"}`}>
                         {!row.isRead && <span className="sr-only">{t("new")}: </span>}
-                        {t.has(key) ? t(key, { decision: row.params.decision ?? "", name: isolate(row.params.personName ?? "") }) : t("other")}
+                        {t.has(key) ? t(key, { decision: row.params.decision ?? "", name: isolate(row.params.personName ?? ""), day: row.params.day ? formatDate(new Date(row.params.day), locale) : "" }) : t("other")}
                       </span>
                       {about(row.params) && <span className="mt-0.5 block wrap-anywhere">{about(row.params)}</span>}
                       {row.params.reason && <span className="mt-0.5 block wrap-anywhere">{t("reason", { reason: isolate(row.params.reason) })}</span>}

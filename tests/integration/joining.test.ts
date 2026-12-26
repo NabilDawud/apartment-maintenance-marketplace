@@ -5,6 +5,7 @@ import { buildingDetails, joinRequests, ownerBuildings, tenantUnits } from "@/se
 import { requestDetails } from "@/server/queries/requests";
 import { askToJoin, decideMembership, decideOwnership, endTenancy, returnUnit, withdrawJoinRequest } from "@/server/services/memberships";
 import { cancelRequest, createRequest } from "@/server/services/requests";
+import { switchOff, switchOn } from "@/server/services/people";
 import { addUnits, archiveBuilding, archiveUnit, createBuilding, updateUnit } from "@/server/services/properties";
 import { home, joinUnit, person, refused, repair, told, trade } from "./world";
 
@@ -74,6 +75,42 @@ describe("joining a unit", () => {
     await askToJoin(tenant, place.unit.joinCode);
     await refused(decideMembership(await person("OWNER"), (await pending(tenant)).id, "APPROVED"), "NOT_FOUND");
     await refused(decideMembership(tenant, (await pending(tenant)).id, "APPROVED"), "NOT_ALLOWED");
+  });
+});
+
+describe("somebody whose account is switched off", () => {
+  test.each(["TENANT", "OWNER"] as const)("%s: the request waits until the account is on again", async (role) => {
+    const { owner, building, secondUnit } = await home();
+    const boss = await person("SUPER_ADMIN");
+    const asking = await person(role, "Asking");
+    await askToJoin(asking, secondUnit.joinCode);
+    const [{ id }] = (await joinRequests(owner)).incoming;
+    const decide = role === "TENANT" ? decideMembership : decideOwnership;
+    const isLit = async () => (await ownerBuildings(owner)).buildings[0].units.find((unit) => unit.id === secondUnit.id)!.light === "lit";
+    const isAsked = async () => (await buildingDetails(owner, building.id))!.units.find((unit) => unit.id === secondUnit.id)!.isAsked;
+    expect([await isLit(), await isAsked()]).toEqual([true, true]);
+
+    await switchOff(boss, asking.id, "Fraud");
+    expect((await joinRequests(owner)).incoming).toEqual([]);
+    expect([await isLit(), await isAsked()]).toEqual([false, false]);
+    await refused(decide(owner, id, "APPROVED"), "PERSON_SWITCHED_OFF", "joinRequestId");
+    expect(await db.tenancy.count({ where: { unitId: secondUnit.id } })).toBe(0);
+    expect((await db.unit.findUniqueOrThrow({ where: { id: secondUnit.id } })).ownerId).toBe(owner.id);
+
+    await switchOn(boss, asking.id);
+    expect([await isLit(), await isAsked()]).toEqual([true, true]);
+    expect((await joinRequests(owner)).incoming).toMatchObject([{ id }]);
+    await decide(owner, id, "APPROVED");
+    expect((await joinRequests(owner)).incoming).toEqual([]);
+  });
+
+  test("they get an answer too when the unit is archived", async () => {
+    const { owner, secondUnit } = await home();
+    const tenant = await person("TENANT");
+    await askToJoin(tenant, secondUnit.joinCode);
+    await switchOff(await person("SUPER_ADMIN"), tenant.id, "Fraud");
+    await archiveUnit(owner, secondUnit.id);
+    expect(await db.membershipRequest.count({ where: { unitId: secondUnit.id, state: "PENDING" } })).toBe(0);
   });
 });
 

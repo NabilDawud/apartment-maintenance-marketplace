@@ -70,17 +70,25 @@ async function managedTender(tx: Tx, viewer: Viewer, tenderId: string) {
   return { ...tender, request, titleForWorkers: tender.title ?? request.title };
 }
 
-/** Widens an open round: more workers, everyone in the trade, or a new deadline. */
+/** Workers who are waiting in an open round: asked and not declined, or with an offer. Not those who had the job already. */
+async function waitingWorkers(tx: Tx, procurementId: string) {
+  const workers = await tx.workerProfile.findMany({
+    where: {
+      ...availableWorker,
+      offers: { none: { procurementId, state: "DECLINED" } },
+      OR: [{ invitations: { some: { procurementId, response: { not: "DECLINED" } } } }, { offers: { some: { procurementId, state: "SUBMITTED" } } }],
+    },
+    select: { id: true },
+  });
+  return workers.map((worker) => worker.id);
+}
+
+/** Widens an open round: more workers, everyone in the trade, or a new deadline. Returns whether anything is different now. */
 export async function changeTender(viewer: Viewer, tenderId: string, input: { workerIds: string[]; openToAll: boolean; deadline: Date | null }) {
   const { deadline } = input;
   assertUpcoming(deadline, "deadline");
-  await db.$transaction(async (tx) => {
+  return db.$transaction(async (tx) => {
     const tender = await managedTender(tx, viewer, tenderId);
-    const { count } = await tx.procurement.updateMany({
-      where: { id: tenderId, state: "OPEN" },
-      data: { deadline, ...(input.openToAll ? { mode: "PUBLIC" as const } : {}) },
-    });
-    if (!count) throw new DomainError("TENDER_CLOSED");
     const invited = new Set(tender.invitations.map((invitation) => invitation.workerId));
     const wanted = input.openToAll
       ? await qualifiedWorkers(tx, tender.request.categoryId)
@@ -88,9 +96,18 @@ export async function changeTender(viewer: Viewer, tenderId: string, input: { wo
         ? await qualifiedWorkers(tx, tender.request.categoryId, input.workerIds)
         : [];
     const added = wanted.filter((id) => !invited.has(id));
+    const opens = input.openToAll && tender.mode !== "PUBLIC";
+    const isMoved = deadline?.getTime() !== tender.deadline?.getTime();
+    if (!added.length && !opens && !isMoved) return false;
+    // Those who are asked now read the new day in their invitation.
+    const waiting = isMoved ? await waitingWorkers(tx, tenderId) : [];
+    if (opens || isMoved) await tx.procurement.update({ where: { id: tenderId }, data: { deadline, ...(opens ? { mode: "PUBLIC" } : {}) } });
     await tx.tenderInvitation.createMany({ data: added.map((workerId) => ({ procurementId: tenderId, workerId })), skipDuplicates: true });
-    await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CHANGED");
-    await notify(tx, added, "tenderInvitationReceived", tenderId, { tenderId, requestTitle: tender.titleForWorkers });
+    const event = await recordEvent(tx, viewer.id, tender.request.id, "TENDER_CHANGED");
+    const about = { tenderId, requestTitle: tender.titleForWorkers };
+    await notify(tx, added, "tenderInvitationReceived", tenderId, about);
+    await notify(tx, waiting, "tenderDeadlineChanged", event.id, { ...about, ...(deadline ? { decision: "SET", day: deadline.toISOString() } : { decision: "NONE" }) });
+    return true;
   });
 }
 
