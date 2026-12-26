@@ -4,8 +4,9 @@ import Form from "next/form";
 import { PersonRows } from "@/components/people/rows";
 import { Filters } from "@/components/shell/filters";
 import { Empty, Page } from "@/components/shell/page";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { TextField } from "@/components/ui/fields";
+import { pageNumber, Pages } from "@/components/ui/pages";
 import { Rows } from "@/components/ui/rows";
 import { getPathname } from "@/i18n/navigation";
 import { listPeople, lists, MAX_SEARCH, type List } from "@/server/queries/people";
@@ -17,10 +18,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PeoplePage({ searchParams }: PageProps<"/[locale]/people">) {
   const viewer = await requireViewer("SUPER_ADMIN");
-  const [t, ui, locale, query] = await Promise.all([getTranslations("people"), getTranslations("ui"), getLocale(), searchParams]);
+  const [t, locale, query] = await Promise.all([getTranslations("people"), getLocale(), searchParams]);
   const show = lists.find((list) => list === query.show) ?? "all";
   const search = typeof query.search === "string" ? query.search : "";
-  const page = Math.min(1000, Math.max(1, Number.parseInt(String(query.page), 10) || 1));
+  const page = pageNumber(query.page);
   const { rows, hasMore } = await listPeople(viewer, { search, show, page });
 
   const link = (list: List, toPage = 1) => ({
@@ -46,20 +47,7 @@ export default async function PeoplePage({ searchParams }: PageProps<"/[locale]/
       ) : (
         <Empty>{t(show === "stopped" && !search ? "noneStopped" : "none")}</Empty>
       )}
-      {(page > 1 || hasMore) && (
-        <nav aria-label={ui("pages")} className="mt-6 flex gap-3">
-          {page > 1 && (
-            <ButtonLink href={link(show, page - 1)} look="secondary">
-              {ui("previous")}
-            </ButtonLink>
-          )}
-          {hasMore && (
-            <ButtonLink href={link(show, page + 1)} look="secondary">
-              {ui("next")}
-            </ButtonLink>
-          )}
-        </nav>
-      )}
+      <Pages page={page} hasMore={hasMore} link={(toPage) => link(show, toPage)} />
     </Page>
   );
 }

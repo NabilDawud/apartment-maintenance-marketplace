@@ -2,26 +2,29 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Empty, Page } from "@/components/shell/page";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
+import { pageNumber, Pages } from "@/components/ui/pages";
 import { formatDateTime } from "@/domain/dates";
 import type { NotificationKey, NotificationParams } from "@/domain/notifications";
 import { isolate } from "@/i18n/names";
 import { markAllRead, openNotification } from "@/server/actions/account";
-import { latestNotifications } from "@/server/queries/notifications";
+import { listNotifications, unreadCount } from "@/server/queries/notifications";
 import { requireViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("notifications"))("title") };
 }
 
-export default async function NotificationsPage() {
+export default async function NotificationsPage({ searchParams }: PageProps<"/[locale]/notifications">) {
   const viewer = await requireViewer();
-  const [t, ui, requests, request, locale, rows] = await Promise.all([
+  const page = pageNumber((await searchParams).page);
+  const [t, ui, requests, request, locale, unread, { rows, hasMore }] = await Promise.all([
     getTranslations("notifications"),
     getTranslations("ui"),
     getTranslations("requests"),
     getTranslations("request"),
     getLocale(),
-    latestNotifications(viewer),
+    unreadCount(viewer),
+    listNotifications(viewer, page),
   ]);
 
   /** Which request or unit it is about. */
@@ -41,7 +44,7 @@ export default async function NotificationsPage() {
       narrow
       title={t("title")}
       actions={
-        rows.some((row) => !row.isRead) && (
+        unread > 0 && (
           <ActionForm action={markAllRead}>
             <SubmitButton look="secondary">{t("readAll")}</SubmitButton>
           </ActionForm>
@@ -76,6 +79,7 @@ export default async function NotificationsPage() {
       ) : (
         <Empty>{t("none")}</Empty>
       )}
+      <Pages page={page} hasMore={hasMore} link={(toPage) => ({ pathname: "/notifications", query: toPage > 1 ? { page: String(toPage) } : {} })} />
     </Page>
   );
 }
