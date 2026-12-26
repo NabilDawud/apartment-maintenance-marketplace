@@ -63,6 +63,8 @@ export type NotificationParams = {
   rating?: number;
   /** A day the text names, as an ISO date. */
   day?: string;
+  /** The tenant said that the problem is urgent. */
+  isUrgent?: boolean;
   /** What an administrator wrote. */
   reason?: string;
 };

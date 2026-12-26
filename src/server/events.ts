@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import type { NotificationKey, NotificationParams } from "@/domain/notifications";
+import { isPushed } from "@/domain/push";
 import type { Tx } from "./access";
+import { addNews } from "./news";
 
 /**
  * Tells people about something that happened. `eventId` names the single event (an offer version, a message),
@@ -14,7 +16,7 @@ export async function notify(
   parameters: NotificationParams = {},
 ) {
   const ids = [...new Set([recipients].flat())];
-  await tx.notification.createMany({
+  const added = await tx.notification.createManyAndReturn({
     data: ids.map((recipientId) => ({
       recipientId,
       eventType: key,
@@ -24,7 +26,9 @@ export async function notify(
       deduplicationKey: `${key}:${eventId}:${recipientId}`,
     })),
     skipDuplicates: true,
+    select: { id: true },
   });
+  if (isPushed(key, parameters)) addNews(added.map(({ id }) => id));
 }
 
 export const requestEvents = [

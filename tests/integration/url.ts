@@ -1,3 +1,5 @@
+import { generateVAPIDKeys } from "web-push";
+
 try {
   process.loadEnvFile();
 } catch {
@@ -12,6 +14,8 @@ export function testDatabaseUrl(value = process.env.TEST_DATABASE_URL) {
   return value;
 }
 
+const pushKeys = generateVAPIDKeys();
+
 /** What the app needs to run on a test database. */
 export const testSettings = (databaseUrl: string) => ({
   DATABASE_URL: databaseUrl,
@@ -21,4 +25,8 @@ export const testSettings = (databaseUrl: string) => ({
   MAIL_FROM: "Siyana <no-reply@example.test>",
   // Nobody listens there, so no test can send a real mail. Tests that read mail open a mailbox of their own.
   RESEND_BASE_URL: "http://127.0.0.1:1",
+  VAPID_PUBLIC_KEY: pushKeys.publicKey,
+  VAPID_PRIVATE_KEY: pushKeys.privateKey,
+  // The same for notifications on devices.
+  PUSH_TEST_ORIGIN: "http://127.0.0.1:1",
 });

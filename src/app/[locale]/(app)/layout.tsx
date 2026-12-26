@@ -1,18 +1,21 @@
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { KeepDevice } from "@/components/device/keep-device";
 import { LanguageLink } from "@/components/shell/language-link";
 import { LogOutButton } from "@/components/shell/log-out";
 import { Logo } from "@/components/shell/logo";
 import { BottomMenu, SideMenu, TopLinks } from "@/components/shell/navigation";
 import { UnreadProvider } from "@/components/shell/unread";
+import { pushKey } from "@/server/push";
 import { unreadCount } from "@/server/queries/notifications";
 import { hasSeveralUnits } from "@/server/queries/properties";
-import { requireViewer } from "@/server/session";
+import { getLogin, requireViewer } from "@/server/session";
 
 export default async function AppLayout({ children }: LayoutProps<"/[locale]">) {
   const viewer = await requireViewer();
-  const [unread, manyUnits, t, roles] = await Promise.all([unreadCount(viewer), hasSeveralUnits(viewer), getTranslations("ui"), getTranslations("roles")]);
+  const [unread, manyUnits, t, roles, locale, login] = await Promise.all([unreadCount(viewer), hasSeveralUnits(viewer), getTranslations("ui"), getTranslations("roles"), getLocale(), getLogin()]);
   return (
     <UnreadProvider saved={{ count: unread }}>
+      {login && pushKey() && <KeepDevice person={viewer.id} login={login.id} locale={locale} />}
       <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
         <a href="#content" className="fixed start-4 top-2 z-50 -translate-y-20 rounded-control bg-ink px-4 py-2 font-medium text-white opacity-0 focus:translate-y-0 focus:opacity-100">
           {t("skip")}

@@ -49,6 +49,8 @@ export const successCodes = [
   "ratingShown",
   "allRead",
   "passwordChanged",
+  "deviceOn",
+  "deviceOff",
 ] as const;
 
 export type SuccessCode = (typeof successCodes)[number];

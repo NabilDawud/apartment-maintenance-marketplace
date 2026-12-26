@@ -27,12 +27,12 @@ export default async function LocaleLayout({ children, params }: LayoutProps<"/[
   if (!hasLocale(routing.locales, locale)) notFound();
   setRequestLocale(locale);
   // Only the texts that components in the browser use. Everything else is written into the page on the server.
-  const { ui, nav, errors, success, problems, auth, account } = await getMessages();
+  const { ui, nav, errors, success, problems, auth, account, device } = await getMessages();
 
   return (
     <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${beiruti.variable} ${plex.variable}`}>
       <body className="antialiased">
-        <NextIntlClientProvider messages={{ ui, nav, errors, success, problems, auth, account }}>
+        <NextIntlClientProvider messages={{ ui, nav, errors, success, problems, auth, account, device }}>
           <ToastProvider>{children}</ToastProvider>
         </NextIntlClientProvider>
       </body>

@@ -86,6 +86,7 @@ export async function createRequest(viewer: Viewer, input: Problem & { tenancyId
       requestTitle: request.title,
       actorName: viewer.name,
       unitLabel: tenancy.unit.label,
+      ...(request.urgency === "URGENT" && { isUrgent: true }),
     });
     return request;
   });

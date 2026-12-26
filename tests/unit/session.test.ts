@@ -9,7 +9,7 @@ vi.mock("@/i18n/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/server/auth", () => {
   state.loginLoaded = true;
   const user = { id: "u1", name: "Mona", email: "mona@example.test", role: "OWNER" };
-  return { auth: { api: { getSession: async () => ({ user: { ...user, isActive: state.isActive } }) } } };
+  return { auth: { api: { getSession: async () => ({ session: { id: "s1" }, user: { ...user, isActive: state.isActive } }) } } };
 });
 
 beforeEach(() => {

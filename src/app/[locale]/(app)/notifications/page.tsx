@@ -6,9 +6,12 @@ import { pageNumber, Pages } from "@/components/ui/pages";
 import { formatDate, formatDateTime } from "@/domain/dates";
 import type { NotificationKey, NotificationParams } from "@/domain/notifications";
 import { isolate } from "@/i18n/names";
+import { Link } from "@/i18n/navigation";
 import { markAllRead, openNotification } from "@/server/actions/account";
 import { listNotifications, unreadCount } from "@/server/queries/notifications";
-import { requireViewer } from "@/server/session";
+import { pushKey } from "@/server/push";
+import { deviceOf } from "@/server/services/devices";
+import { getLogin, requireViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("notifications"))("title") };
@@ -27,6 +30,10 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/[l
     listNotifications(viewer, page),
   ]);
 
+  const [device, login] = await Promise.all([getTranslations("device"), getLogin()]);
+  /** Offered to everybody who gets such notifications and has not turned them on here. */
+  const canTurnOn = login && pushKey() && viewer.role !== "SUPER_ADMIN" && !(await deviceOf(login.id));
+
   /** Which request or unit it is about. */
   const about = ({ requestTitle, unitLabel, buildingName, rating }: NotificationParams) => {
     const unit = unitLabel && isolate(unitLabel);
@@ -43,6 +50,13 @@ export default async function NotificationsPage({ searchParams }: PageProps<"/[l
     <Page
       narrow
       title={t("title")}
+      intro={
+        canTurnOn && (
+          <Link href="/account#device" className="inline-flex min-h-11 items-center text-plate underline decoration-plate/40 underline-offset-4 hover:decoration-plate">
+            {device("link")}
+          </Link>
+        )
+      }
       actions={
         unread > 0 && (
           <ActionForm action={markAllRead}>
