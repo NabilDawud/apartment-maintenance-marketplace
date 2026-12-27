@@ -1,9 +1,11 @@
 "use server";
 
+import { after } from "next/server";
 import { DomainError } from "@/domain/errors";
 import { limits } from "@/domain/limits";
 import { parsePlace } from "@/domain/places";
 import { formAction } from "@/server/form-action";
+import * as photos from "@/server/services/photos";
 import * as requests from "@/server/services/requests";
 import * as work from "@/server/services/work";
 
@@ -16,14 +18,25 @@ export const createRequest = formAction(async (viewer, form) => {
     description: form.text("description", limits.description),
     urgency: form.checked("urgent") ? "URGENT" : "NORMAL",
   } as const;
-  if (viewer.role !== "OWNER") {
-    const request = await requests.createRequest(viewer, { tenancyId: where, ...problem });
-    return { code: "requestSent", to: `/requests/${request.id}` };
-  }
-  const place = parsePlace(where);
-  if (!place) throw new DomainError("INVALID_CHOICE", "place");
-  const request = await requests.reportAsOwner(viewer, { place, ...problem });
+  const place = viewer.role === "OWNER" ? parsePlace(where) : null;
+  if (viewer.role === "OWNER" && !place) throw new DomainError("INVALID_CHOICE", "place");
+  const files = form.files("photos");
+  const request = await photos.withPhotos(viewer, files, (photoIds) =>
+    place ? requests.reportAsOwner(viewer, { place, ...problem }, photoIds) : requests.createRequest(viewer, { tenancyId: where, ...problem }, photoIds),
+  );
+  if (files.length) after(photos.cleanUpPhotos);
   return { code: "requestSent", to: `/requests/${request.id}` };
+});
+
+export const addPhotos = formAction(async (viewer, form) => {
+  await photos.addPhotos(viewer, form.id("requestId"), form.files("photos"));
+  after(photos.cleanUpPhotos);
+  return "photosAdded";
+});
+
+export const removePhoto = formAction(async (viewer, form) => {
+  await photos.removePhoto(viewer, form.id("photoId"));
+  return "photoRemoved";
 });
 
 export const cancelRequest = formAction(async (viewer, form) => {

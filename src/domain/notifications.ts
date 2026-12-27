@@ -46,6 +46,7 @@ export const notificationKeys = [
   "jobWorkerGone",
   "commentHidden",
   "ratingHidden",
+  "photoRemoved",
 ] as const;
 
 export type NotificationKey = (typeof notificationKeys)[number];

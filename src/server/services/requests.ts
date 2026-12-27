@@ -68,8 +68,13 @@ async function assertCategory(tx: Tx, categoryId: string) {
   if (!(await tx.serviceCategory.count({ where: { id: categoryId, isActive: true } }))) throw new DomainError("INVALID_CHOICE", "categoryId");
 }
 
+/** Gives photos that this person just stored to their request. See `withPhotos`. */
+export async function attachPhotos(tx: Tx, viewer: Viewer, requestId: string, photoIds: string[]) {
+  if (photoIds.length) await tx.photo.updateMany({ where: { id: { in: photoIds }, addedById: viewer.id, requestId: null, removedAt: null }, data: { requestId } });
+}
+
 /** A tenant reports a problem in a unit they rent. */
-export async function createRequest(viewer: Viewer, input: Problem & { tenancyId: string }) {
+export async function createRequest(viewer: Viewer, input: Problem & { tenancyId: string }, photoIds: string[] = []) {
   assertRole(viewer, "TENANT");
   return db.$transaction(async (tx) => {
     const tenancy = await tx.tenancy.findFirst({
@@ -81,6 +86,7 @@ export async function createRequest(viewer: Viewer, input: Problem & { tenancyId
     const request = await tx.maintenanceRequest.create({
       data: { ...input, unitId: tenancy.unitId, tenantId: viewer.id, createdById: viewer.id },
     });
+    await attachPhotos(tx, viewer, request.id, photoIds);
     await notify(tx, managersOf({ unit: tenancy.unit, building: null }), "maintenanceRequestCreated", request.id, {
       requestId: request.id,
       requestTitle: request.title,
@@ -96,7 +102,7 @@ export async function createRequest(viewer: Viewer, input: Problem & { tenancyId
  * An owner reports a problem: in a unit whose requests they handle, or in the shared parts of their building.
  * A tenant who lives in the unit becomes part of the request and checks the repair. When there are several, the one who came first.
  */
-export async function reportAsOwner(viewer: Viewer, { place, ...problem }: Problem & { place: Place }) {
+export async function reportAsOwner(viewer: Viewer, { place, ...problem }: Problem & { place: Place }, photoIds: string[] = []) {
   assertRole(viewer, "OWNER");
   return db.$transaction(async (tx) => {
     const unit =
@@ -116,6 +122,7 @@ export async function reportAsOwner(viewer: Viewer, { place, ...problem }: Probl
     const request = await tx.maintenanceRequest.create({
       data: { ...problem, unitId: unit?.id, buildingId: building?.id, tenancyId: tenancy?.id, tenantId: tenancy?.tenantId, createdById: viewer.id },
     });
+    await attachPhotos(tx, viewer, request.id, photoIds);
     const others = managersOf({ unit, building }).filter((id) => id !== viewer.id);
     await notify(tx, [...(tenancy ? [tenancy.tenantId] : []), ...others], "ownerReportedProblem", request.id, {
       requestId: request.id,

@@ -1,4 +1,5 @@
 import { generateVAPIDKeys } from "web-push";
+import { photoKey } from "./photo-shop";
 
 try {
   process.loadEnvFile();
@@ -29,4 +30,8 @@ export const testSettings = (databaseUrl: string) => ({
   VAPID_PRIVATE_KEY: pushKeys.privateKey,
   // The same for notifications on devices.
   PUSH_TEST_ORIGIN: "http://127.0.0.1:1",
+  // The same for photos.
+  BLOB_READ_WRITE_TOKEN: photoKey,
+  VERCEL_BLOB_API_URL: "http://127.0.0.1:1",
+  VERCEL_BLOB_RETRIES: "0",
 });

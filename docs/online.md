@@ -20,18 +20,19 @@ When a mail cannot be sent, the visitor does not notice. The reason is in Vercel
 
 ## What the free plans allow
 
-Checked on 26 December 2026. Look now and then how much is used, above all at Neon.
+Checked on 26 December 2026, photos on 27 December 2026. Look now and then how much is used, above all at Neon.
 
 | | Free for a month | Where to see it |
 | --- | --- | --- |
 | Neon | 100 CU-hours: 400 hours with the smallest size, about 13 a day | The project in Neon, “Overview”, “Usage” |
 | Vercel | 1,000,000 function calls, 4 hours of CPU time | The project in Vercel, “Usage” |
+| Vercel Blob, for photos | 1 GB in all, 2,000 uploads, 10,000 reads, 10 GB of traffic | The store in Vercel, “Usage” |
 
 **When Neon's hours are used up, the database stops until the next month, and the whole app with it.** What counts is how long the database is awake, not how much it does. It sleeps after 5 minutes without a request.
 
 That is why the bell does not ask for its number all the time. It asks when somebody opens another page or comes back to the tab, and once a minute only while the tab is visible and the person pressed, typed or scrolled in the last 5 minutes. So the database can sleep about 10 minutes after the last person stopped using the app. Keep this in mind for anything else that asks regularly, such as a service that checks whether the site is online. The times are in [bell.ts](../src/components/shell/bell.ts).
 
-Sources: [Neon](https://neon.com/docs/introduction/plans), [Vercel](https://vercel.com/docs/plans/hobby).
+Sources: [Neon](https://neon.com/docs/introduction/plans), [Vercel](https://vercel.com/docs/plans/hobby), [Vercel Blob](https://vercel.com/docs/vercel-blob/usage-and-pricing).
 
 ## Notifications while the app is closed
 
@@ -53,6 +54,22 @@ What to know:
 - The first notification can get lost when it is sent in the same second in which somebody turned them on.
 - The app only writes to the services listed in [push.ts](../src/domain/push.ts). When a browser uses another one, the person reads that this browser cannot get notifications.
 - When a device is not reached, Vercel's log says why, under “A device was not reached”. The app does not try again; the notification is in the app in any case.
+
+## Photos of a problem
+
+The pictures are in a private store at [Vercel Blob](https://vercel.com/docs/vercel-blob). Without it everything else works, and the app does not offer photos.
+
+1. In Vercel, open the project, then “Storage”, “Create Storage” and “Blob”.
+2. Choose **“Private”** for the access. It can't be changed later, and the app doesn't work with a public store.
+3. Connect the store to this project for **production only**. Vercel may choose previews too: take them off, so that they never touch real photos. Vercel then sets `BLOB_STORE_ID` by itself.
+4. Deploy again. The form for a new report now has “Photos”.
+
+What to know:
+
+- When a free limit is reached, Vercel stops the store for 30 days and charges nothing. The app stops taking photos shortly before that, at 900 MB or 1,800 uploads in 31 days, and reports go through without them. The numbers are in [photos.ts](../src/domain/photos.ts).
+- The app does not count how often photos are opened. A photo that a browser already has is not read from the store again. If that limit is reached, photos don't open until Vercel turns the store on again.
+- When something goes wrong, Vercel's log says why, under “A photo was not saved”, “A photo was not read” or “Photos were not deleted”. What could not be deleted is hidden at once, and deleted the next time somebody adds photos.
+- Don't delete pictures in Vercel by hand: the app would still show their place on the request.
 
 ## Search engines and shared links
 

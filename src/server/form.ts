@@ -63,6 +63,11 @@ export class Form {
     return value;
   }
 
+  /** The files somebody chose. A file field without one sends an empty file. */
+  files(name: string) {
+    return this.data.getAll(name).filter((value) => typeof value !== "string" && value.size > 0) as File[];
+  }
+
   ids(name: string) {
     const values = this.data.getAll(name).map((value) => (typeof value === "string" ? cleanText(value) : ""));
     return [...new Set(values.filter((value) => value !== "" && value.length <= 64))].slice(0, 200);

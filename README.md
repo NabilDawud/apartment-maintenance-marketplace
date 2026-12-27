@@ -48,7 +48,7 @@ The names, buildings and repairs in the pictures are examples.
 
 | Person | Can |
 | --- | --- |
-| **Tenant** | Join a unit with its code, report problems, comment, confirm repairs, rate the worker |
+| **Tenant** | Join a unit with its code, report problems with photos, comment, confirm repairs, rate the worker |
 | **Owner of a building** | Add buildings and units, let people join, report problems also for the stairs, the roof or the lift, choose or replace workers, rate them |
 | **Owner of one unit** | Join with the code of the unit, and do the same for that unit |
 | **Worker** | Describe trades and areas, send offers, ask the owner questions, do the job or give it back |

@@ -73,6 +73,16 @@ export function tendersKnownTo(workerId: string, isApproved: boolean): Prisma.Pr
   return { state: { not: "DRAFT" }, OR: [{ invitations: { some: { workerId } } }, { offers: { some: { workerId } } }, ...(isApproved ? [openToTradeOf(workerId)] : [])] };
 }
 
+/**
+ * Photos this person may open: those of the requests they may open. Workers who can send an offer also get the ones
+ * the owner chose for them, only while the offers are open.
+ */
+export function visiblePhotos(viewer: Viewer, isApproved: boolean): Prisma.PhotoWhereInput {
+  const ofRequests = { request: visibleRequests(viewer) };
+  const forOffers = { forWorkers: true, request: { procurements: { some: openTendersFor(viewer.id) } } };
+  return { removedAt: null, url: { not: null }, OR: [ofRequests, ...(viewer.role === "WORKER" && isApproved ? [forOffers] : [])] };
+}
+
 /** Workers who can take jobs: approved, and with an account that is switched on. */
 export const availableWorker = { status: "APPROVED", user: { isActive: true } } satisfies Prisma.WorkerProfileWhereInput;
 

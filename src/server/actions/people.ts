@@ -3,6 +3,7 @@
 import { limits } from "@/domain/limits";
 import { formAction } from "@/server/form-action";
 import * as people from "@/server/services/people";
+import * as photos from "@/server/services/photos";
 
 export const suspendWorker = formAction(async (viewer, form) => {
   await people.suspendWorker(viewer, form.id("personId"), form.text("reason", limits.reason));
@@ -42,4 +43,9 @@ export const hideRating = formAction(async (viewer, form) => {
 export const showRating = formAction(async (viewer, form) => {
   await people.showRating(viewer, form.choice("by", ["tenant", "owner"]), form.id("ratingId"));
   return "ratingShown";
+});
+
+export const takePhotoDown = formAction(async (viewer, form) => {
+  await photos.takePhotoDown(viewer, form.id("photoId"), form.text("reason", limits.reason));
+  return "photoRemoved";
 });

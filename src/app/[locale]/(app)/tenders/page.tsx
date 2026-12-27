@@ -6,7 +6,8 @@ import { ButtonLink } from "@/components/ui/button";
 import { pageNumber, Pages } from "@/components/ui/pages";
 import { Rows } from "@/components/ui/rows";
 import { pageOf } from "@/domain/lists";
-import { isApproved, tendersFor } from "@/server/queries/tenders";
+import { tendersFor } from "@/server/queries/tenders";
+import { isApproved } from "@/server/queries/workers";
 import { requireViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
