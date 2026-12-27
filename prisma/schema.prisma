@@ -43,7 +43,6 @@ model User {
   tenantRequests  MaintenanceRequest[] @relation("Tenant")
 
   comments                 Comment[]
-  attachments              Attachment[]           @ignore
   ownerFeedbacks           OwnerFeedback[]
   offerMessages            OfferMessage[]
   unitOwnershipRequests    UnitOwnershipRequest[] @relation("OwnershipApplicant")
@@ -143,10 +142,6 @@ enum Role {
 
 // -----------------------------------------------------------------------------
 // Domain Models
-//
-// `@ignore` and `@@ignore` mark what is left of the first version. The app can't see it any more, so the next version
-// can remove it from the database: https://github.com/NabilDawud/apartment-maintenance-marketplace/issues/76
-// The values LOW and DIRECT belong to it too.
 // -----------------------------------------------------------------------------
 
 model ServiceCategory {
@@ -158,7 +153,6 @@ model ServiceCategory {
   displayOrder Int     @default(0)
 
   workerCategories WorkerCategory[]
-  adminEvaluations AdminEvaluation[]    @ignore
   requests         MaintenanceRequest[]
 }
 
@@ -190,9 +184,7 @@ model WorkerProfile {
 
   categories      WorkerCategory[]
   serviceAreas    WorkerServiceArea[]
-  evaluations     AdminEvaluation[]   @ignore
   submissions     WorkerSubmission[]
-  evidence        WorkerEvidence[]    @ignore
   invitations     TenderInvitation[]
   offers          Offer[]
   workOrders      WorkOrder[]
@@ -234,23 +226,6 @@ model WorkerServiceArea {
   @@index([areaId])
 }
 
-model AdminEvaluation {
-  id            String          @id @default(cuid())
-  workerId      String
-  worker        WorkerProfile   @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  revision      Int
-  categoryId    String
-  category      ServiceCategory @relation(fields: [categoryId], references: [id])
-  adminId       String
-  score         Int // 1-5
-  publicSummary String
-  privateNotes  String?
-  evaluatedAt   DateTime        @default(now())
-
-  @@unique([workerId, revision, categoryId])
-  @@ignore
-}
-
 model WorkerSubmission {
   id           String        @id @default(cuid())
   workerId     String
@@ -262,25 +237,6 @@ model WorkerSubmission {
   createdAt    DateTime      @default(now())
 
   @@index([workerId, revision])
-}
-
-model WorkerEvidence {
-  id                 String        @id @default(cuid())
-  workerId           String
-  worker             WorkerProfile @relation(fields: [workerId], references: [id], onDelete: Cascade)
-  attachmentId       String        @unique
-  attachment         Attachment    @relation(fields: [attachmentId], references: [id])
-  kind               EvidenceKind
-  caption            String?
-  publicationConsent Boolean       @default(false)
-  adminApproved      Boolean       @default(false)
-
-  @@ignore
-}
-
-enum EvidenceKind {
-  PORTFOLIO
-  CERTIFICATE
 }
 
 model Building {
@@ -339,10 +295,9 @@ model MembershipRequest {
   state       MembershipState @default(PENDING)
   submittedAt DateTime        @default(now())
 
-  decidedById    String?
-  decider        User?     @relation("Decider", fields: [decidedById], references: [id])
-  decisionReason String?   @ignore
-  decisionTime   DateTime?
+  decidedById  String?
+  decider      User?     @relation("Decider", fields: [decidedById], references: [id])
+  decisionTime DateTime?
 
   tenancies Tenancy[]
 
@@ -352,17 +307,16 @@ model MembershipRequest {
 }
 
 model UnitOwnershipRequest {
-  id             String          @id @default(cuid())
-  applicantId    String
-  applicant      User            @relation("OwnershipApplicant", fields: [applicantId], references: [id])
-  unitId         String
-  unit           Unit            @relation(fields: [unitId], references: [id])
-  state          MembershipState @default(PENDING)
-  submittedAt    DateTime        @default(now())
-  decidedById    String?
-  decider        User?           @relation("OwnershipDecider", fields: [decidedById], references: [id])
-  decisionReason String?         @ignore
-  decisionTime   DateTime?
+  id           String          @id @default(cuid())
+  applicantId  String
+  applicant    User            @relation("OwnershipApplicant", fields: [applicantId], references: [id])
+  unitId       String
+  unit         Unit            @relation(fields: [unitId], references: [id])
+  state        MembershipState @default(PENDING)
+  submittedAt  DateTime        @default(now())
+  decidedById  String?
+  decider      User?           @relation("OwnershipDecider", fields: [decidedById], references: [id])
+  decisionTime DateTime?
 
   // One pending request per person and unit: partial unique index, see prisma/migrations.
   @@index([applicantId, submittedAt])
@@ -422,12 +376,10 @@ model MaintenanceRequest {
 
   title       String
   description String
-  urgency     Urgency   @default(NORMAL)
-  desiredDate DateTime? @ignore
+  urgency     Urgency @default(NORMAL)
 
-  status           RequestStatus @default(SUBMITTED)
-  version          Int           @default(1)
-  relatedRequestId String?       @ignore
+  status  RequestStatus @default(SUBMITTED)
+  version Int           @default(1)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -443,7 +395,6 @@ model MaintenanceRequest {
 }
 
 enum Urgency {
-  LOW
   NORMAL
   URGENT
 }
@@ -474,8 +425,6 @@ model Procurement {
   categorySnapshot String
   areaSnapshot     String
   deadline         DateTime?
-  budget           Int?      @ignore
-  directWorkerId   String?   @ignore
 
   openedAt  DateTime?
   closedAt  DateTime?
@@ -490,7 +439,6 @@ model Procurement {
 }
 
 enum ProcurementMode {
-  DIRECT
   PUBLIC
   INVITED
 }
@@ -598,7 +546,6 @@ model WorkOrder {
   endedById String?
   endReason String?
 
-  paymentRecord  PaymentRecord?  @ignore
   tenantFeedback TenantFeedback?
   ownerFeedback  OwnerFeedback[]
 
@@ -627,44 +574,6 @@ model Comment {
 enum CommentAudience {
   TENANT_OWNER
   JOB_PARTICIPANTS
-}
-
-model Attachment {
-  id               String          @id @default(cuid())
-  uploaderId       String
-  uploader         User            @relation(fields: [uploaderId], references: [id])
-  storageKey       String          @unique
-  originalFilename String
-  mimeType         String
-  byteSize         Int
-  state            AttachmentState @default(PENDING)
-  createdAt        DateTime        @default(now())
-
-  workerEvidence WorkerEvidence?
-
-  @@ignore
-}
-
-enum AttachmentState {
-  PENDING
-  FINALIZED
-}
-
-model PaymentRecord {
-  id          String    @id @default(cuid())
-  workOrderId String    @unique
-  workOrder   WorkOrder @relation(fields: [workOrderId], references: [id])
-
-  paidAgorot      Int       @default(0)
-  lastPaymentDate DateTime?
-  lastReference   String?
-
-  lastRecordedById String
-  lastRecordedAt   DateTime @default(now())
-  note             String?
-  version          Int      @default(1)
-
-  @@ignore
 }
 
 model TenantFeedback {
@@ -722,16 +631,14 @@ model Notification {
 }
 
 model AuditEvent {
-  id             String   @id @default(cuid())
-  actorId        String
-  actor          User     @relation(fields: [actorId], references: [id])
-  action         String
-  resourceType   String
-  resourceId     String
-  stateDiff      Json?    @ignore
-  reason         String?
-  correlationKey String?  @ignore
-  timestamp      DateTime @default(now())
+  id           String   @id @default(cuid())
+  actorId      String
+  actor        User     @relation(fields: [actorId], references: [id])
+  action       String
+  resourceType String
+  resourceId   String
+  reason       String?
+  timestamp    DateTime @default(now())
 
   @@index([resourceType, resourceId, timestamp])
 }
