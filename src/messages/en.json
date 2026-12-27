@@ -280,7 +280,7 @@
     "descriptionHint": "Since when, how bad it is, and when someone can come in.",
     "photos": "Photos",
     "photosHint": "Up to {max}. The owner sees them, and the workers who are asked for offers. Leave out people, papers and anything that shows the address.",
-    "photosHintOwner": "Up to {max}. When you ask for offers, you choose which ones workers see. If a tenant lives there, they see all of them.",
+    "photosHintOwner": "Up to {max}. When you ask for offers, you choose which ones workers see. If a tenant lives there, they see all of them. Leave out people, papers and anything that shows the address.",
     "photosFull": "Photos can’t be added at the moment. You can send the report without them.",
     "urgent": "It can’t wait",
     "urgentHint": "For example: water, electricity or safety.",
