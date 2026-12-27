@@ -88,13 +88,21 @@ async function unitInOwnBuilding(tx: Tx, viewer: Viewer, unitId: string) {
   return unit;
 }
 
+/** An archived unit gives up its name for a new one: "5" becomes "5 (2026-12-24)", and the next one of that day "5 (2026-12-24, 2)". */
+async function archivedLabel(tx: Tx, buildingId: string, label: string, archivedAt: Date) {
+  const start = `${label} (${dateInput(archivedAt)}`;
+  const taken = new Set((await tx.unit.findMany({ where: { buildingId, label: { startsWith: start } }, select: { label: true } })).map((unit) => unit.label));
+  let free = `${start})`;
+  for (let count = 2; taken.has(free); count++) free = `${start}, ${count})`;
+  return free;
+}
+
 export async function updateUnit(viewer: Viewer, unitId: string, input: { label: string; type: UnitType; floor: string | null }) {
   try {
     await db.$transaction(async (tx) => {
       const { buildingId } = await unitInOwnBuilding(tx, viewer, unitId);
-      // An archived unit gives up its name for a new one: "5" becomes "5 (2026-12-24)".
       const archived = await tx.unit.findFirst({ where: { buildingId, label: input.label, archivedAt: { not: null } } });
-      if (archived?.archivedAt) await tx.unit.update({ where: { id: archived.id }, data: { label: `${archived.label} (${dateInput(archived.archivedAt)})` } });
+      if (archived?.archivedAt) await tx.unit.update({ where: { id: archived.id }, data: { label: await archivedLabel(tx, buildingId, archived.label, archived.archivedAt) } });
       await tx.unit.update({ where: { id: unitId }, data: input });
     });
   } catch (error) {

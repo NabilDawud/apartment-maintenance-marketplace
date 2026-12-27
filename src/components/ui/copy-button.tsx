@@ -6,17 +6,20 @@ import { getPathname } from "@/i18n/navigation";
 import { buttonClass } from "./button";
 import { useToast } from "./toast";
 
+/** Whether the text is on the clipboard now. */
 async function copy(text: string) {
   try {
     await navigator.clipboard.writeText(text);
+    return true;
   } catch {
     // Browsers refuse the clipboard on addresses without https.
     const field = document.createElement("textarea");
     field.value = text;
     document.body.append(field);
     field.select();
-    document.execCommand("copy");
+    const isCopied = document.execCommand("copy");
     field.remove();
+    return isCopied;
   }
 }
 
@@ -32,8 +35,9 @@ export function CopyButton({ code, kind, label, about }: { code: string; kind: "
       aria-label={`${label}: ${about}`}
       className={buttonClass("secondary", "px-3.5!")}
       onClick={async () => {
-        await copy(kind === "code" ? code : window.location.origin + getPathname({ href: `/join/${code}`, locale }));
-        toast(t("copied"));
+        const isCopied = await copy(kind === "code" ? code : window.location.origin + getPathname({ href: `/join/${code}`, locale }));
+        if (isCopied) toast(t("copied"));
+        else toast(t("notCopied"), "problem");
       }}
     >
       <Icon aria-hidden className="size-5" />

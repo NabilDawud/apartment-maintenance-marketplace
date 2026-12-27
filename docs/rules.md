@@ -151,6 +151,7 @@ A unit of another owner can go back to the owner of the building:
 - Archiving deletes nothing: finished requests stay readable. People still waiting to join get an answer.
 - A request to join that arrives while the unit is being archived gets an answer too, or the person reads that the code is not valid. When a tenant is approved at that moment, either they live there and the unit stays, or the unit is archived and they are rejected.
 - Adding a unit with the name of an archived one brings the archived unit back, with a new code.
+- Another unit can also get the name of an archived one. The archived unit is then called “5 (2026-12-24)”, and the next one of the same day “5 (2026-12-24, 2)”.
 
 ## Offers
 

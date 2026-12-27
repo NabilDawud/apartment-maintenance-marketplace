@@ -2,11 +2,14 @@
 
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useId, type MouseEvent, type ReactNode, type Ref } from "react";
+import { useId, type MouseEvent, type ReactEventHandler, type ReactNode, type Ref } from "react";
 
-export const closeDialog = (event: MouseEvent<HTMLElement>) => event.currentTarget.closest("dialog")?.close();
+/** What a dialog returns when somebody left it with a button, and not by a slip: a press beside it, Escape, or "back" on a phone. */
+export const LEFT = "left";
 
-type Props = { ref: Ref<HTMLDialogElement>; title: ReactNode; onClose?: () => void; children: ReactNode };
+export const closeDialog = (event: MouseEvent<HTMLElement>) => event.currentTarget.closest("dialog")?.close(LEFT);
+
+type Props = { ref: Ref<HTMLDialogElement>; title: ReactNode; onClose?: ReactEventHandler<HTMLDialogElement>; children: ReactNode };
 
 /** The browser's own dialog. It handles focus, Escape and the page behind it. */
 export function DialogBox({ ref, title, onClose, children }: Props) {
@@ -18,7 +21,7 @@ export function DialogBox({ ref, title, onClose, children }: Props) {
       aria-labelledby={id}
       onClose={onClose}
       // A press on the page behind closes it. Not a click: selecting text and letting go outside would count as one.
-      onMouseDown={(event) => event.target === event.currentTarget && closeDialog(event)}
+      onMouseDown={(event) => event.target === event.currentTarget && event.currentTarget.close()}
       className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-control bg-white text-start text-ink"
     >
       <div className="p-6 sm:p-7">

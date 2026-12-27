@@ -9,6 +9,7 @@ import { idle, type ActionState, type FormAction } from "@/domain/results";
 import { Link, usePathname, useRouter } from "@/i18n/navigation";
 import { Button, buttonClass, type Look } from "./button";
 import { closeDialog, DialogBox } from "./dialog-box";
+import { Sending } from "./sending";
 import { useToast } from "./toast";
 
 type FormStatus = { state: ActionState; pending: boolean };
@@ -33,7 +34,7 @@ type Props = {
 const sameText = (field: HTMLInputElement | HTMLTextAreaElement) => field.value === field.defaultValue.replace(/\r\n/g, "\n");
 
 /** Whether anything differs from what the form showed when the page was opened. */
-const isChanged = (form: HTMLFormElement, free: string[] = []) =>
+export const isChanged = (form: HTMLFormElement, free: string[] = []) =>
   [...form.elements]
     .filter((field) => !free.includes(field.getAttribute("name") ?? ""))
     .some(
@@ -98,6 +99,7 @@ export function ActionForm({ action, children, fields, className, keep, ask }: P
       >
         {fields && Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         {children}
+        <Sending pending={pending} />
         <FormError hidden={fields ? Object.keys(fields) : []} />
         {ask && (
           <DialogBox ref={question} title={ask.title}>
@@ -152,17 +154,11 @@ function LogInAgain() {
 type SubmitProps = { children: ReactNode; look?: Look; className?: string; name?: string; value?: string };
 
 export function SubmitButton({ children, look, className, name, value }: SubmitProps) {
-  const t = useTranslations("ui");
   const { pending } = useFormState();
   return (
     <button type="submit" name={name} value={value} aria-disabled={pending} className={buttonClass(look, `${className ?? ""} ${pending ? "opacity-70" : ""}`)}>
       {children}
-      {pending && (
-        <>
-          <LoaderCircle aria-hidden className="size-5 animate-spin" />
-          <span className="sr-only">{t("sending")}</span>
-        </>
-      )}
+      {pending && <LoaderCircle aria-hidden className="size-5 animate-spin" />}
     </button>
   );
 }

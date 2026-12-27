@@ -1,7 +1,9 @@
 import { expect, test } from "vitest";
 import en from "@/messages/en.json";
 import { askToJoin } from "@/server/services/memberships";
-import { home, joinUnit, person, repair } from "../integration/world";
+import { suspendWorker } from "@/server/services/people";
+import { createBuilding } from "@/server/services/properties";
+import { home, joinUnit, person, region, repair } from "../integration/world";
 import { sentence, visit } from "./visit";
 
 const LIT = '.window[data-light="lit"]';
@@ -40,4 +42,28 @@ test("“Report a problem” on the card of a unit opens the form for this unit"
     await page.getByRole("radio", { name: sentence(`Olive Tower, unit ${label}`), checked: true }).waitFor();
     await page.goBack();
   }
+});
+
+test("a suspended worker reads it on the home page, also while a job waits for them", async () => {
+  const { plumber } = await repair("chosen");
+  await suspendWorker(await person("SUPER_ADMIN"), plumber.id, "Two complaints\nin one week");
+  const page = await visit(plumber, "/dashboard");
+  await page.getByRole("heading", { level: 1, name: "1 thing is waiting for you" }).waitFor();
+  await page.getByText(en.home.workerStopped, { exact: true }).waitFor();
+  expect(await page.getByText(/Two complaints/).innerText()).toMatch(/Two complaints\nin one week/);
+});
+
+test("the drawing says when there are more buildings than it shows", async () => {
+  const owner = await person("OWNER");
+  const add = async (name: string) => createBuilding(owner, { name, address: "1 Main Street", area: "Ramallah", regionId: await region(), canManageUnitRequests: false }, { labels: ["1"], type: "APARTMENT", floor: null });
+  for (let count = 1; count <= 6; count++) await add(`House ${count}`);
+  const page = await visit(owner, "/dashboard");
+  const more = page.getByRole("link", { name: /more building/ });
+  await page.getByText("House 6").waitFor();
+  expect(await more.count()).toBe(0);
+  await add("House 7");
+  await add("House 8");
+  await page.reload();
+  await more.filter({ hasText: "2 more buildings" }).click();
+  await page.getByText("House 8").first().waitFor();
 });
