@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from "node:fs";
 import { ProfileStatus, RequestStatus, Role } from "@prisma/client";
 import { createTranslator } from "next-intl";
 import { describe, expect, test } from "vitest";
@@ -16,6 +17,29 @@ function flat(tree: Tree, prefix = ""): [string, string][] {
 }
 
 const all = { ar: flat(ar), en: flat(en) };
+
+/** The texts that no file names, by their whole key or, next to `useTranslations("home")`, by the rest of it. */
+function unusedTexts(keys: string[]) {
+  const files = globSync("src/**/*.{ts,tsx}").map((file) => {
+    const code = readFileSync(file, "utf8");
+    const names = new Set([...code.matchAll(/["'`]([\w.]+)["'`]/g)].map((match) => match[1]));
+    // `start${role}` can be any text whose key begins with "start".
+    const patterns = [...code.matchAll(/`([^`]*\$\{[^`]*)`/g)]
+      .map((match) => match[1].split(/\$\{[^}]*\}/))
+      .filter((parts) => parts.some(Boolean) && parts.every((part) => /^[\w.]*$/.test(part)))
+      .map((parts) => new RegExp(`^${parts.map((part) => part.replaceAll(".", "\\.")).join("\\w+")}$`));
+    const spaces = [...code.matchAll(/Translations\((?:\{[^}]*namespace: )?"([\w.]+)"/g)].map((match) => match[1]);
+    return { spaces, names: (key: string) => names.has(key) || patterns.some((pattern) => pattern.test(key)) };
+  });
+  return keys.filter(
+    (key) =>
+      !files.some(({ spaces, names }) => {
+        // A file that gets its translator from another one can mean every part of the texts.
+        const rests = [...key.matchAll(/\./g)].filter(({ index }) => !spaces.length || spaces.includes(key.slice(0, index))).map(({ index }) => key.slice(index + 1));
+        return [key, ...rests].some(names);
+      }),
+  );
+}
 const variables = (text: string) => [...new Set([...text.matchAll(/\{(\w+)[,}]/g)].map((match) => match[1]))].sort();
 
 describe("translations", () => {
@@ -61,6 +85,11 @@ describe("translations", () => {
     has(stages, en.stages);
     has(Object.keys(en.steps.action), en.steps.mine);
     has(Object.keys(en.steps.action), en.steps.other);
+  });
+
+  test("every text is used somewhere", () => {
+    expect(unusedTexts(all.en.map(([key]) => key))).toEqual([]);
+    expect(unusedTexts(["home.forgotten", "home.nothing"])).toEqual(["home.forgotten"]);
   });
 
   test("every notification opens a page of the app", () => {
