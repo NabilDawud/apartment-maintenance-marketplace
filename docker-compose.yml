@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   db:
     image: postgres:16-alpine
@@ -8,17 +6,11 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: password
       POSTGRES_DB: marketplace
+    # Only for this computer, not for others in the network: everybody knows this password.
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-
-  mailcatcher:
-    image: sj26/mailcatcher
-    container_name: apartment-marketplace-mailcatcher
-    ports:
-      - "1080:1080" # Web UI
-      - "1025:1025" # SMTP port
 
 volumes:
   pgdata:

@@ -22,7 +22,7 @@ model User {
 
   // Custom business fields
   role     Role? // Should not be set to SUPER_ADMIN on public signup
-  locale   String  @default("ar")
+  locale   String  @default("ar") // The language of the registration. Nothing reads it yet; mails will need it.
   isActive Boolean @default(true)
 
   // Better Auth Relations
@@ -43,7 +43,7 @@ model User {
   tenantRequests  MaintenanceRequest[] @relation("Tenant")
 
   comments                 Comment[]
-  attachments              Attachment[]
+  attachments              Attachment[]           @ignore
   ownerFeedbacks           OwnerFeedback[]
   offerMessages            OfferMessage[]
   unitOwnershipRequests    UnitOwnershipRequest[] @relation("OwnershipApplicant")
@@ -143,6 +143,10 @@ enum Role {
 
 // -----------------------------------------------------------------------------
 // Domain Models
+//
+// `@ignore` and `@@ignore` mark what is left of the first version. The app can't see it any more, so the next version
+// can remove it from the database: https://github.com/NabilDawud/apartment-maintenance-marketplace/issues/76
+// The values LOW and DIRECT belong to it too.
 // -----------------------------------------------------------------------------
 
 model ServiceCategory {
@@ -154,7 +158,7 @@ model ServiceCategory {
   displayOrder Int     @default(0)
 
   workerCategories WorkerCategory[]
-  adminEvaluations AdminEvaluation[]
+  adminEvaluations AdminEvaluation[]    @ignore
   requests         MaintenanceRequest[]
 }
 
@@ -186,9 +190,9 @@ model WorkerProfile {
 
   categories      WorkerCategory[]
   serviceAreas    WorkerServiceArea[]
-  evaluations     AdminEvaluation[]
+  evaluations     AdminEvaluation[]   @ignore
   submissions     WorkerSubmission[]
-  evidence        WorkerEvidence[]
+  evidence        WorkerEvidence[]    @ignore
   invitations     TenderInvitation[]
   offers          Offer[]
   workOrders      WorkOrder[]
@@ -244,6 +248,7 @@ model AdminEvaluation {
   evaluatedAt   DateTime        @default(now())
 
   @@unique([workerId, revision, categoryId])
+  @@ignore
 }
 
 model WorkerSubmission {
@@ -269,6 +274,8 @@ model WorkerEvidence {
   caption            String?
   publicationConsent Boolean       @default(false)
   adminApproved      Boolean       @default(false)
+
+  @@ignore
 }
 
 enum EvidenceKind {
@@ -334,7 +341,7 @@ model MembershipRequest {
 
   decidedById    String?
   decider        User?     @relation("Decider", fields: [decidedById], references: [id])
-  decisionReason String?
+  decisionReason String?   @ignore
   decisionTime   DateTime?
 
   tenancies Tenancy[]
@@ -354,7 +361,7 @@ model UnitOwnershipRequest {
   submittedAt    DateTime        @default(now())
   decidedById    String?
   decider        User?           @relation("OwnershipDecider", fields: [decidedById], references: [id])
-  decisionReason String?
+  decisionReason String?         @ignore
   decisionTime   DateTime?
 
   // One pending request per person and unit: partial unique index, see prisma/migrations.
@@ -416,11 +423,11 @@ model MaintenanceRequest {
   title       String
   description String
   urgency     Urgency   @default(NORMAL)
-  desiredDate DateTime?
+  desiredDate DateTime? @ignore
 
   status           RequestStatus @default(SUBMITTED)
   version          Int           @default(1)
-  relatedRequestId String?
+  relatedRequestId String?       @ignore
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -467,8 +474,8 @@ model Procurement {
   categorySnapshot String
   areaSnapshot     String
   deadline         DateTime?
-  budget           Int? // Agorot
-  directWorkerId   String?
+  budget           Int?      @ignore
+  directWorkerId   String?   @ignore
 
   openedAt  DateTime?
   closedAt  DateTime?
@@ -591,7 +598,7 @@ model WorkOrder {
   endedById String?
   endReason String?
 
-  paymentRecord  PaymentRecord?
+  paymentRecord  PaymentRecord?  @ignore
   tenantFeedback TenantFeedback?
   ownerFeedback  OwnerFeedback[]
 
@@ -634,6 +641,8 @@ model Attachment {
   createdAt        DateTime        @default(now())
 
   workerEvidence WorkerEvidence?
+
+  @@ignore
 }
 
 enum AttachmentState {
@@ -654,6 +663,8 @@ model PaymentRecord {
   lastRecordedAt   DateTime @default(now())
   note             String?
   version          Int      @default(1)
+
+  @@ignore
 }
 
 model TenantFeedback {
@@ -717,9 +728,9 @@ model AuditEvent {
   action         String
   resourceType   String
   resourceId     String
-  stateDiff      Json?
+  stateDiff      Json?    @ignore
   reason         String?
-  correlationKey String?
+  correlationKey String?  @ignore
   timestamp      DateTime @default(now())
 
   @@index([resourceType, resourceId, timestamp])
