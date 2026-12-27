@@ -65,6 +65,7 @@ The owner of a unit and the owner of its building both handle its requests when 
 | Problem and area | Yes | Yes | Yes, as the owner wrote it | Yes | Yes |
 | Address and names | Yes | Yes | No | Yes | Yes |
 | Offers and prices | No | Yes | Their own | Their own | No |
+| Photos of the problem | Yes | Yes | Those the owner chose, while the offers are open | Yes, while they have the job | Yes |
 | Private comments | Yes | Yes | No | No | No |
 | Hidden comments, with the reason | No | No | No | No | Yes |
 
@@ -75,6 +76,17 @@ The owner of a unit and the owner of its building both handle its requests when 
 - An old invitation still opens, and says what happened: another worker was chosen, or the owner stopped. The address and the names stay hidden.
 - Everybody can open the page of a worker who can take jobs. Owners can also open it for a worker who sent them an offer and is being checked again, without the text that nobody has checked yet.
 - Owners and tenants never see a worker's email address.
+
+## Photos of a problem
+
+- A tenant or an owner can add up to three photos to their report. Whoever reported the problem can add or remove some until workers are asked for offers.
+- The form says who will see them, and asks to leave out people, papers and anything that shows the address. When asking for offers, the owner chooses which photos workers see. The worker who is chosen sees all of them.
+- Workers who were not chosen, gave the job back or were replaced no longer see any. The next tenant of the unit does not see them either.
+- Knowing the address of a photo is not enough: the app checks every time who opens it.
+- The app saves every photo as a new picture, at most 1,600 pixels wide or high. What the camera hides in the file, such as the place, is not saved.
+- An administrator can remove a photo with a reason. Whoever added it gets a notification with the reason.
+- A removed photo is really deleted. Photos are also deleted one year after the request was closed, cancelled or rejected: the next time somebody adds photos after that. The text stays.
+- One person can add 15 photos in a day. When the storage is nearly full, the form says that photos can't be added at the moment, and the report can be sent without them.
 
 ## What administrators can stop
 

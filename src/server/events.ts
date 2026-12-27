@@ -63,6 +63,7 @@ export const personEvents = [
   "COMMENT_SHOWN",
   "RATING_HIDDEN",
   "RATING_SHOWN",
+  "PHOTO_REMOVED",
 ] as const;
 
 export type PersonEvent = (typeof personEvents)[number];

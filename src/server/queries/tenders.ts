@@ -1,6 +1,8 @@
 import type { Prisma } from "@prisma/client";
 import { assertRole, openTendersFor, tendersKnownTo, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
+import { photosOf } from "./photos";
+import { isApproved } from "./workers";
 
 // What a worker sees before they are chosen: the problem and the area.
 // Not the building, the unit, the address, or anyone's name.
@@ -44,10 +46,6 @@ function toRow(row: Row, now: Date) {
 }
 
 export type TenderRow = ReturnType<typeof toRow>;
-
-export async function isApproved(workerId: string) {
-  return (await db.workerProfile.count({ where: { id: workerId, status: "APPROVED" } })) > 0;
-}
 
 /** Work this person can offer on, their offers that are still open, and what they declined. */
 export async function tendersFor(viewer: Viewer) {
@@ -98,12 +96,15 @@ export async function tenderDetails(viewer: Viewer, tenderId: string) {
   const [offer] = found.offers;
   const ended = offer?.state === "DECLINED" ? await db.workOrder.findUnique({ where: { acceptedOfferId: offer.id }, select: { endedById: true, endReason: true } }) : null;
   const isOpen = found.state === "OPEN" && found.request.status === "PROCUREMENT";
+  const photos = isOpen && approved ? await photosOf(viewer, found.requestId, approved) : [];
   const row = toRow(found, new Date());
   const live = offer && offer.state !== "WITHDRAWN" ? offer : null;
   return {
     ...row,
     isApproved: approved,
     brief: approved || live ? (found.sanitizedBrief ?? "") : null,
+    /** Those the owner chose for workers, while they can send an offer. */
+    photos,
     offer: live ? { ...live, messages: live.messages.map(({ authorId, ...message }) => ({ ...message, mine: authorId === viewer.id })) } : null,
     result: ended ? (ended.endedById === viewer.id ? ("givenBack" as const) : ("takenBack" as const)) : live?.state === "ACCEPTED" ? ("chosen" as const) : isOpen ? ("open" as const) : found.state === "AWARDED" ? ("notChosen" as const) : ("closed" as const),
     /** Why the job ended before the work was finished. */

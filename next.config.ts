@@ -20,6 +20,8 @@ const contentSecurityPolicy = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Three photos of a report, see src/domain/photos.ts. Vercel accepts at most 4.5 MB in one request.
+  experimental: { serverActions: { bodySizeLimit: "4mb" } },
   async rewrites() {
     // An unknown file outside a language, such as "/x.txt", gets our own "not found" page too. Files that exist come first.
     // All other addresses get a language in src/proxy.ts.

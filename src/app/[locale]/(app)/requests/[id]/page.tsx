@@ -8,6 +8,7 @@ import { RequestFacts } from "@/components/requests/facts";
 import { Feed } from "@/components/requests/feed";
 import { NextStep } from "@/components/requests/next-step";
 import { Offers, type Everyone } from "@/components/requests/offers";
+import { AddPhotos, Photos } from "@/components/requests/photos";
 import { RatingForm } from "@/components/requests/rating-form";
 import { StageStrip } from "@/components/requests/stage-strip";
 import type { Candidate } from "@/components/requests/worker-choices";
@@ -17,12 +18,14 @@ import { TextArea } from "@/components/ui/fields";
 import { PlacePlate, Urgent } from "@/components/ui/marks";
 import { upcomingDays } from "@/domain/dates";
 import { limits } from "@/domain/limits";
+import { MAX_PHOTOS } from "@/domain/photos";
 import { isOpen } from "@/domain/request-flow";
 import { nameIn, namesIn } from "@/i18n/names";
 import { redirect } from "@/i18n/navigation";
 import { cancelRequest, rejectRequest } from "@/server/actions/requests";
 import { pastJob, requestDetails, type RequestDetails } from "@/server/queries/requests";
 import { workersOfTrade, type TradeWorker } from "@/server/queries/workers";
+import { photoStoreState } from "@/server/services/photos";
 import { requireViewer } from "@/server/session";
 
 const load = cache(async (id: string) => {
@@ -42,7 +45,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/requests
 
 export default async function RequestPage({ params }: PageProps<"/[locale]/requests/[id]">) {
   const { viewer, request } = await load((await params).id);
-  const [t, list, tender, ofWorkers, locale] = await Promise.all([getTranslations("request"), getTranslations("requests"), getTranslations("tender"), getTranslations("workers"), getLocale()]);
+  const [t, report, list, tender, ofWorkers, locale] = await Promise.all([getTranslations("request"), getTranslations("report"), getTranslations("requests"), getTranslations("tender"), getTranslations("workers"), getLocale()]);
   const { round, can } = request;
   const { region } = request.building;
   const isNear = (worker: TradeWorker) => !region || worker.areas.some(({ id }) => id === region.id);
@@ -60,6 +63,7 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
     hint: region ? (found.some(isNear) ? null : tender("nobodyNear")) : request.building.ownerId === viewer.id ? tender("noRegion") : null,
   };
   const invited = new Set(round?.invited.map((worker) => worker.id));
+  const canAdd = can.changePhotos && request.photos.length < MAX_PHOTOS && (await photoStoreState()) === "open";
   const ended = request.status === "CANCELLED" || request.status === "REJECTED";
 
   return (
@@ -80,7 +84,7 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
       <div className="mt-8 grid gap-x-12 gap-y-12 lg:grid-cols-[minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_1fr]">
         <div className="grid min-w-0 content-start gap-5">
           <NextStep request={request} viewer={viewer}>
-            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} workers={workers.map(asCandidate)} everyone={everyone} category={nameIn(locale, request.category)} />}
+            {can.findWorker && request.forWorkers && <Ask requestId={request.id} texts={request.forWorkers} photos={request.photos} workers={workers.map(asCandidate)} everyone={everyone} category={nameIn(locale, request.category)} />}
           </NextStep>
           {can.rate && <Rate requestId={request.id} />}
           {round && (
@@ -98,6 +102,8 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
             <p dir="auto" className="mt-2 max-w-prose whitespace-pre-line wrap-anywhere">
               {request.description}
             </p>
+            <Photos photos={request.photos} remove={can.changePhotos ? "reporter" : can.moderate ? "administrator" : null} marksHidden={round !== null} />
+            {canAdd && <AddPhotos requestId={request.id} present={request.photos.length} hint={report(viewer.role === "OWNER" ? "photosHintOwner" : "photosHint", { max: MAX_PHOTOS })} />}
           </section>
           <section>
             <h2 className="mb-5 text-section">{t("history")}</h2>
@@ -109,12 +115,13 @@ export default async function RequestPage({ params }: PageProps<"/[locale]/reque
   );
 }
 
-async function Ask({ requestId, texts, workers, everyone, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; workers: Candidate[]; everyone: Everyone; category: string }) {
-  const [t, ofWorkers] = await Promise.all([getTranslations("tender"), getTranslations("workers")]);
+async function Ask({ requestId, texts, photos, workers, everyone, category }: { requestId: string; texts: NonNullable<RequestDetails["forWorkers"]>; photos: RequestDetails["photos"]; workers: Candidate[]; everyone: Everyone; category: string }) {
+  const [t, ofWorkers, ui] = await Promise.all([getTranslations("tender"), getTranslations("workers"), getTranslations("ui")]);
   return (
     <AskForm
       requestId={requestId}
       {...texts}
+      photos={photos.map(({ id, width, height, forWorkers }, index) => ({ id, width, height, forWorkers, name: ui("photo", { number: index + 1 }) }))}
       days={upcomingDays()}
       workers={workers}
       labels={{
@@ -129,6 +136,8 @@ async function Ask({ requestId, texts, workers, everyone, category }: { requestI
         nameHint: t("nameHint"),
         brief: t("brief"),
         briefHint: t("briefHint"),
+        photos: t("photos"),
+        photosHint: t("photosHint"),
         deadline: t("deadline"),
         ask: t("ask"),
       }}

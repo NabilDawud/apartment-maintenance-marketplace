@@ -5,8 +5,10 @@ import { Empty, Page } from "@/components/shell/page";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { ButtonLink } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/ui/category-icon";
+import { PhotoField } from "@/components/ui/photo-field";
 import { CheckField, ChoiceField, SelectField, TextArea, TextField } from "@/components/ui/fields";
 import { limits } from "@/domain/limits";
+import { MAX_PHOTOS } from "@/domain/photos";
 import { placeValue } from "@/domain/places";
 import { isolate, nameIn } from "@/i18n/names";
 import { createRequest } from "@/server/actions/requests";
@@ -14,6 +16,7 @@ import { placesToReport, tenantUnits } from "@/server/queries/properties";
 import { reportedBefore } from "@/server/queries/requests";
 import { activeCategories } from "@/server/queries/workers";
 import type { Viewer } from "@/server/access";
+import { photoStoreState } from "@/server/services/photos";
 import { requireViewer } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -48,7 +51,7 @@ async function placesFor(viewer: Viewer, query: { unit?: unknown; building?: unk
 export default async function ReportPage({ searchParams }: PageProps<"/[locale]/requests/new">) {
   const viewer = await requireViewer("TENANT", "OWNER");
   const isOwner = viewer.role === "OWNER";
-  const [t, requests, home, locale, buildings, categories, before] = await Promise.all([
+  const [t, requests, home, locale, buildings, categories, before, store] = await Promise.all([
     getTranslations("report"),
     getTranslations("requests"),
     getTranslations("home"),
@@ -56,6 +59,7 @@ export default async function ReportPage({ searchParams }: PageProps<"/[locale]/
     placesFor(viewer, await searchParams),
     activeCategories(),
     reportedBefore(viewer),
+    photoStoreState(),
   ]);
   const back = { href: "/requests", label: requests("title") };
   const choices = buildings.flatMap((building) => building.choices);
@@ -96,6 +100,8 @@ export default async function ReportPage({ searchParams }: PageProps<"/[locale]/
         </div>
         <TextField name="title" label={t("name")} hint={t("nameHint")} maxLength={limits.requestTitle} />
         <TextArea name="description" label={t("description")} hint={t("descriptionHint")} rows={5} maxLength={limits.description} />
+        {store === "open" && <PhotoField name="photos" label={t("photos")} hint={t(isOwner ? "photosHintOwner" : "photosHint", { max: MAX_PHOTOS })} max={MAX_PHOTOS} />}
+        {store === "full" && <p className="text-muted">{t("photosFull")}</p>}
         <CheckField name="urgent" label={t("urgent")} hint={t("urgentHint")} />
         <SubmitButton className="justify-self-start">{t("send")}</SubmitButton>
       </ActionForm>

@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { PrismaClient } from "@prisma/client";
 import type { TestProject } from "vitest/node";
 import { openMailbox } from "../integration/mailbox";
+import { openPhotoShop } from "../integration/photo-shop";
 import { openPushService } from "../integration/push-service";
 import { testDatabaseUrl, testSettings } from "../integration/url";
 import { browserDatabaseUrl, schema } from "./url";
@@ -16,6 +17,8 @@ declare module "vitest" {
     mailUrl: string;
     /** Where the notifications for devices arrive. Empty for an app that was already running. */
     pushUrl: string;
+    /** Where the photos are stored. Empty for an app that was already running. */
+    photoUrl: string;
   }
 }
 
@@ -41,16 +44,19 @@ export default async function setup(project: TestProject) {
   node(["prisma/seed.mjs"]);
   project.provide("mailUrl", "");
   project.provide("pushUrl", "");
+  project.provide("photoUrl", "");
   if (running) return project.provide("appUrl", running);
 
   const mailbox = await openMailbox();
   project.provide("mailUrl", mailbox.url);
   const pushService = await openPushService();
   project.provide("pushUrl", pushService.url);
+  const photoShop = await openPhotoShop();
+  project.provide("photoUrl", photoShop.url);
   const port = await freePort();
   const appUrl = `http://localhost:${port}`;
   const app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(port)], {
-    env: { ...process.env, ...testSettings(browserDatabaseUrl()), BETTER_AUTH_URL: appUrl, RESEND_BASE_URL: mailbox.url, PUSH_TEST_ORIGIN: pushService.url, NODE_ENV: "production" },
+    env: { ...process.env, ...testSettings(browserDatabaseUrl()), BETTER_AUTH_URL: appUrl, RESEND_BASE_URL: mailbox.url, PUSH_TEST_ORIGIN: pushService.url, VERCEL_BLOB_API_URL: photoShop.url, NODE_ENV: "production" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   for (let tries = 0; !(await fetch(`${appUrl}/en`).catch(() => null))?.ok; tries++) {
@@ -62,5 +68,6 @@ export default async function setup(project: TestProject) {
     app.kill();
     mailbox.close();
     pushService.close();
+    photoShop.close();
   };
 }

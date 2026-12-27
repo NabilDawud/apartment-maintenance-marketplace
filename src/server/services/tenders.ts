@@ -29,7 +29,7 @@ async function qualifiedWorkers(tx: Tx, { categoryId, building: { regionId } }: 
 /** Asks workers for offers: chosen ones, or every approved worker in the trade who works in the area. */
 export async function openTender(
   viewer: Viewer,
-  input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; title: string; brief: string; deadline: Date | null },
+  input: { requestId: string; mode: Extract<ProcurementMode, "INVITED" | "PUBLIC">; workerIds: string[]; title: string; brief: string; deadline: Date | null; /** The photos that workers see. */ photoIds?: string[] },
 ) {
   assertRole(viewer, "OWNER");
   const { deadline } = input;
@@ -58,6 +58,10 @@ export async function openTender(
           invitations: { create: workerIds.map((workerId) => ({ workerId })) },
         },
       });
+      // All others stay hidden, also one that came while the owner was writing.
+      const chosen = input.photoIds ?? [];
+      await tx.photo.updateMany({ where: { requestId: request.id, id: { in: chosen } }, data: { forWorkers: true } });
+      await tx.photo.updateMany({ where: { requestId: request.id, id: { notIn: chosen } }, data: { forWorkers: false } });
       const event = await recordEvent(tx, viewer.id, request.id, "TENDER_OPENED");
       await notify(tx, workerIds, "tenderInvitationReceived", tender.id, { tenderId: tender.id, requestTitle: input.title });
       await tellOtherOwner(tx, viewer, request, "ASKED", event.id);

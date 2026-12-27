@@ -48,6 +48,7 @@ model User {
   unitOwnershipRequests    UnitOwnershipRequest[] @relation("OwnershipApplicant")
   decidedOwnershipRequests UnitOwnershipRequest[] @relation("OwnershipDecider")
   auditEvents              AuditEvent[]
+  photos                   Photo[]
 }
 
 model Session {
@@ -387,11 +388,39 @@ model MaintenanceRequest {
   procurements Procurement[]
   workOrders   WorkOrder[]
   comments     Comment[]
+  photos       Photo[]
 
   @@index([tenantId, status, updatedAt])
   @@index([unitId, status, updatedAt])
   @@index([buildingId, status, updatedAt])
   @@index([status, updatedAt])
+}
+
+// A photo of a problem. The picture itself is in a private store, see src/server/photo-store.ts.
+// The row stays when the picture is deleted: it counts for the limits of the store.
+model Photo {
+  id String @id @default(cuid())
+
+  // Empty while the report is being saved.
+  requestId String?
+  request   MaintenanceRequest? @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  addedById String
+  addedBy   User                @relation(fields: [addedById], references: [id])
+
+  url    String? // Empty before the picture is in the store, and after it was deleted there
+  bytes  Int
+  width  Int
+  height Int
+
+  // Whether workers see it before one is chosen. The owner decides that when they ask for offers.
+  forWorkers Boolean @default(true)
+
+  createdAt DateTime  @default(now())
+  removedAt DateTime? // Nobody sees it any more
+
+  @@index([requestId])
+  @@index([addedById, createdAt])
+  @@index([createdAt])
 }
 
 enum Urgency {

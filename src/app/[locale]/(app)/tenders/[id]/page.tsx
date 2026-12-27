@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Page, Panel, Section } from "@/components/shell/page";
+import { Photos } from "@/components/requests/photos";
 import { OfferForm } from "@/components/tenders/offer-form";
 import { TradeMark } from "@/components/tenders/rows";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
@@ -95,7 +96,8 @@ export default async function TenderPage({ params }: PageProps<"/[locale]/tender
           <p dir="auto" className="whitespace-pre-line wrap-anywhere">
             {tender.brief}
           </p>
-          <p className="mt-3 text-muted">
+          <Photos photos={tender.photos} />
+          <p className={`${tender.photos.length ? "mt-5" : "mt-3"} text-muted`}>
             {nameIn(locale, tender.category)}. {t("area", { area: isolate(tender.area) })}
           </p>
           {result === "open" && <p className="text-muted">{t("privacy")}</p>}

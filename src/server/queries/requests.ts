@@ -6,6 +6,7 @@ import { canCloseWithoutAnswer, FINISHED, isOpen, isStartLate, nextStep, RUNNING
 import { activeJob, assertRole, isAvailable, visibleComments, visibleRequests, type Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import type { RequestEvent } from "@/server/events";
+import { photosOf } from "./photos";
 import { workerRecords } from "./workers";
 
 const PAGE = 20;
@@ -413,12 +414,13 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   const isOwner = viewer.role === "OWNER";
   const isTenant = viewer.role === "TENANT";
   const isWorker = viewer.role === "WORKER";
-  const [round, feed, others, rounds, pastJobs] = await Promise.all([
+  const [round, feed, others, rounds, pastJobs, photos] = await Promise.all([
     isOwner ? openRound(viewer, requestId) : null,
     feedOf(viewer, requestId, isWorker ? order.assignedAt : undefined),
     alsoOpen(viewer, row),
     db.procurement.findMany({ where: { requestId }, orderBy: { roundNumber: "asc" }, select: { openedAt: true, title: true, sanitizedBrief: true } }),
     isWorker ? [] : db.workOrder.findMany({ where: { requestId, endedAt: { not: null } }, orderBy: { assignedAt: "asc" }, select: jobTimes }),
+    photosOf(viewer, requestId),
   ]);
   const { status } = found;
   const endedAt = isOpen(status) ? null : (order?.closedAt ?? found.updatedAt);
@@ -442,6 +444,7 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
   return {
     ...row,
     description: found.description,
+    photos,
     ownerName: owner.name,
     /** Then the name says nothing new. The owner of the building reads whose unit it is. */
     ownsPlace: owner.id === viewer.id,
@@ -504,6 +507,8 @@ export async function requestDetails(viewer: Viewer, requestId: string) {
       choosePrivacy: (isOwner || isTenant) && tenant !== "none" && Boolean(order),
       /** Hide comments, and show them again. */
       moderate: viewer.role === "SUPER_ADMIN",
+      /** Add photos, and take them back. */
+      changePhotos: found.createdById === viewer.id && status === "SUBMITTED",
     },
   };
 }

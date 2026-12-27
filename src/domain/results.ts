@@ -49,6 +49,8 @@ export const successCodes = [
   "commentShown",
   "ratingHidden",
   "ratingShown",
+  "photosAdded",
+  "photoRemoved",
   "allRead",
   "passwordChanged",
   "linkSent",

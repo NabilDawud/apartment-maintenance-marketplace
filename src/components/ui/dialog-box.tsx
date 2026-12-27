@@ -9,10 +9,10 @@ export const LEFT = "left";
 
 export const closeDialog = (event: MouseEvent<HTMLElement>) => event.currentTarget.closest("dialog")?.close(LEFT);
 
-type Props = { ref: Ref<HTMLDialogElement>; title: ReactNode; onClose?: ReactEventHandler<HTMLDialogElement>; children: ReactNode };
+type Props = { ref: Ref<HTMLDialogElement>; title: ReactNode; /** For pictures. */ wide?: boolean; onClose?: ReactEventHandler<HTMLDialogElement>; children: ReactNode };
 
 /** The browser's own dialog. It handles focus, Escape and the page behind it. */
-export function DialogBox({ ref, title, onClose, children }: Props) {
+export function DialogBox({ ref, title, wide, onClose, children }: Props) {
   const t = useTranslations("ui");
   const id = useId();
   return (
@@ -22,9 +22,9 @@ export function DialogBox({ ref, title, onClose, children }: Props) {
       onClose={onClose}
       // A press on the page behind closes it. Not a click: selecting text and letting go outside would count as one.
       onMouseDown={(event) => event.target === event.currentTarget && event.currentTarget.close()}
-      className="m-auto w-[min(34rem,calc(100vw-2rem))] rounded-control bg-white text-start text-ink"
+      className={`m-auto ${wide ? "w-fit min-w-[min(20rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)]" : "w-[min(34rem,calc(100vw-2rem))]"} rounded-control bg-white text-start text-ink`}
     >
-      <div className="p-6 sm:p-7">
+      <div className={wide ? "p-4 sm:p-6" : "p-6 sm:p-7"}>
         <div className="mb-3 flex items-start justify-between gap-4">
           <h2 id={id} className="text-section">
             {title}

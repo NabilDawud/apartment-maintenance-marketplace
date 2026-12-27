@@ -209,3 +209,7 @@ export async function pendingProfiles(viewer: Viewer) {
     before: before(profile),
   }));
 }
+
+export async function isApproved(workerId: string) {
+  return (await db.workerProfile.count({ where: { id: workerId, status: "APPROVED" } })) > 0;
+}
