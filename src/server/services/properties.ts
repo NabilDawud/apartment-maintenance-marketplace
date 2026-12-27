@@ -111,6 +111,18 @@ export async function updateUnit(viewer: Viewer, unitId: string, input: { label:
   }
 }
 
+/**
+ * Replaces the code of a unit, for example when it went to the wrong person. Only its owner knows the code and can do this.
+ * Tenants and people who already asked to join stay. `code` is the one on the screen: an old page must not replace a newer code.
+ */
+export async function renewCode(viewer: Viewer, unitId: string, code: string) {
+  assertRole(viewer, "OWNER");
+  const mine = { id: unitId, ownerId: viewer.id, archivedAt: null };
+  const { count } = await db.unit.updateMany({ where: { ...mine, joinCode: code }, data: { joinCode: newJoinCode() } });
+  if (count) return;
+  throw new DomainError((await db.unit.count({ where: mine })) ? "CODE_CHANGED" : "NOT_FOUND");
+}
+
 export async function archiveUnit(viewer: Viewer, unitId: string) {
   await db.$transaction(async (tx) => {
     await holdUnit(tx, unitId);

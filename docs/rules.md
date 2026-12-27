@@ -125,6 +125,8 @@ When a worker who was approved before sends a changed profile, the administrator
 
 Every unit has its own code. A tenant, or the owner of a single unit, enters the code or opens the link with it. The owner of the unit approves tenants; the owner of the building approves unit owners. A code alone opens nothing.
 
+When a code went to the wrong person, the owner of the unit can replace it, also while a tenant lives there. The old code and its link stop working at once. Tenants keep the unit. People who already asked to join stay on the list, and the owner can reject them there.
+
 The request of somebody whose account is switched off can't be approved. It is not on the owner's list and lights no window until the account is on again.
 
 When the owner of the building gives a unit to another owner, the previous owner gets a notification. The tenants who live there get one with the name of the new owner.

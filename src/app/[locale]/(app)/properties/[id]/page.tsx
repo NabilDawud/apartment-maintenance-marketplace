@@ -196,7 +196,7 @@ async function Unit({ unit }: { unit: BuildingDetails["units"][number] }) {
       </div>
       {!unit.otherOwner && (
         <div className="max-sm:order-1 max-sm:col-span-full sm:col-start-2 sm:col-end-4 xl:col-start-3 xl:col-end-4 xl:row-start-1">
-          <UnitCode code={unit.joinCode} unit={unit.label} />
+          <UnitCode unitId={unit.id} code={unit.joinCode} unit={unit.label} />
         </div>
       )}
     </li>

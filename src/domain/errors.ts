@@ -21,6 +21,7 @@ export const errorCodes = [
   "UNIT_IN_USE",
   "BUILDING_IN_USE",
   "CODE_NOT_FOUND",
+  "CODE_CHANGED",
   "BUILDING_CODE",
   "ALREADY_MEMBER",
   "ALREADY_OWNER",

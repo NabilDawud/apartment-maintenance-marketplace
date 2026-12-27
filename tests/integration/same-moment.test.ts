@@ -3,7 +3,7 @@ import type { Viewer } from "@/server/access";
 import { db } from "@/server/db";
 import { askToJoin, decideMembership, withdrawJoinRequest } from "@/server/services/memberships";
 import { reinstateWorker, suspendWorker, switchOff } from "@/server/services/people";
-import { archiveBuilding, archiveUnit } from "@/server/services/properties";
+import { archiveBuilding, archiveUnit, renewCode } from "@/server/services/properties";
 import { cancelRequest } from "@/server/services/requests";
 import { awardOffer, changeTender, closeTender } from "@/server/services/tenders";
 import { submitProfile } from "@/server/services/workers";
@@ -153,4 +153,15 @@ describe("a request that is cancelled while the owner decides about the offers",
     await refused(closeTender(cancelled.owner, cancelled.tenderId), "REQUEST_CANCELLED");
     await refused(awardOffer(cancelled.owner, cancelled.offerId, 1), "REQUEST_CANCELLED");
   });
+});
+
+test("somebody who asks with a code while it is replaced is on the list, or reads that the code is wrong", async () => {
+  for (let round = 0; round < TIMES; round++) {
+    const { owner, unit } = await home();
+    const tenant = await person("TENANT");
+    const results = await Promise.allSettled([renewCode(owner, unit.id, unit.joinCode), askToJoin(tenant, unit.joinCode)]);
+    expect(results[0].status).toBe("fulfilled");
+    expect(["done", "CODE_NOT_FOUND"]).toContain(outcome(results));
+    expect(await db.membershipRequest.count({ where: { tenantId: tenant.id, state: "PENDING" } })).toBe(outcome(results) === "done" ? 1 : 0);
+  }
 });
