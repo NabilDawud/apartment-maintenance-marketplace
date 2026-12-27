@@ -81,7 +81,6 @@ export function PasswordField({ name, label, hint, className = "", error = null,
         />
         <button
           type="button"
-          aria-pressed={visible}
           aria-label={t(visible ? "hidePassword" : "showPassword")}
           onClick={() => setVisible(!visible)}
           className="absolute inset-y-0 end-0 grid w-12 place-items-center rounded-control text-muted hover:text-ink"
@@ -154,7 +153,7 @@ export function SelectField({ name, label, hint, optional, className = "", optio
     <div className={`grid content-start gap-1 ${className}`}>
       <Label htmlFor={id} label={label} optional={optional} />
       <Hint id={id}>{hint}</Hint>
-      <select id={id} name={name} defaultValue={defaultValue ?? (placeholder ? "" : undefined)} className="control" aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, hint, error)}>
+      <select id={id} name={name} defaultValue={defaultValue ?? (placeholder ? "" : undefined)} className="control" aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, hint, error)} aria-required={!optional}>
         {placeholder && <option value="">{t("choose")}</option>}
         {options.map((option, index) =>
           "group" in option ? (

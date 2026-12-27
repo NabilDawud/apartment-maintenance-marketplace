@@ -1,6 +1,7 @@
 import { LoaderCircle, TriangleAlert } from "lucide-react";
 import type { ReactNode } from "react";
 import { buttonClass } from "../ui/button";
+import { Sending } from "../ui/sending";
 
 export function AuthSubmit({ pending, error, className = "min-h-12 w-full", children }: { pending: boolean; error: string | null; className?: string; children: ReactNode }) {
   return (
@@ -17,6 +18,7 @@ export function AuthSubmit({ pending, error, className = "min-h-12 w-full", chil
         {children}
         {pending && <LoaderCircle aria-hidden className="size-5 animate-spin" />}
       </button>
+      <Sending pending={pending} />
     </>
   );
 }

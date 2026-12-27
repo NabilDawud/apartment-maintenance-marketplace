@@ -160,7 +160,11 @@ async function Side({ request, viewer }: Awaited<ReturnType<typeof load>>) {
         <section>
           <h2 className="text-section">{t("rated")}</h2>
           <p className="mt-2 font-medium">{t("stars", { count: mine.rating })}</p>
-          {mine.comment && <p dir="auto">{mine.comment}</p>}
+          {mine.comment && (
+            <p dir="auto" className="whitespace-pre-line wrap-anywhere">
+              {mine.comment}
+            </p>
+          )}
           {mine.isHidden && <p className="mt-1 text-muted">{t("ratingHidden")}</p>}
         </section>
       )}

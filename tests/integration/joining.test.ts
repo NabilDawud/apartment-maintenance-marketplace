@@ -301,6 +301,20 @@ describe("buildings and units", () => {
     await updateUnit(owner, id, { label: secondUnit.label, type: "SHOP", floor: "0" });
   });
 
+  test("a name can be used again as often as units with it are archived on the same day", async () => {
+    const { owner, building } = await home();
+    const ids: string[] = [];
+    for (const label of ["a", "b", "c", "d"]) {
+      await addUnits(owner, building.id, { labels: [label], type: "APARTMENT", floor: null });
+      const { id } = await db.unit.findUniqueOrThrow({ where: { buildingId_label: { buildingId: building.id, label } } });
+      await updateUnit(owner, id, { label: "5", type: "APARTMENT", floor: null });
+      if (label !== "d") await archiveUnit(owner, id);
+      ids.push(id);
+    }
+    const labels = await Promise.all(ids.map(async (id) => (await db.unit.findUniqueOrThrow({ where: { id } })).label.replace(/\d{4}-\d{2}-\d{2}/, "day")));
+    expect(labels).toEqual(["5 (day)", "5 (day, 2)", "5 (day, 3)", "5"]);
+  });
+
   test("people who are waiting for an archived unit get an answer", async () => {
     const { owner, building, unit, secondUnit, tenancy } = await home();
     const [tenant, buyer, late] = [await person("TENANT"), await person("OWNER"), await person("TENANT")];

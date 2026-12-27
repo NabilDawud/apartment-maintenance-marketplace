@@ -66,7 +66,7 @@ test("the second owner reads who decided and whose unit it is, and gives their o
   await db.building.update({ where: { id: building.id }, data: { canManageUnitRequests: true } });
   await confirmWork(tenant, request.id);
   await closeRequest(owner, request.id);
-  await rateWorker(owner, request.id, 5, "Quick and clean");
+  await rateWorker(owner, request.id, 5, "Quick and clean\nCame on time");
 
   const page = await visit(landlord, "/notifications");
   const news = page.getByRole("button", { name: /The other owner closed a request/ });
@@ -81,6 +81,6 @@ test("the second owner reads who decided and whose unit it is, and gives their o
   expect(await db.ownerFeedback.count({ where: { workerId: plumber.id } })).toBe(2);
 
   const first = await visit(owner, `/requests/${request.id}`);
-  await first.getByText("Quick and clean").waitFor();
+  expect(await first.getByText("Quick and clean").innerText()).toBe("Quick and clean\nCame on time");
   await first.getByText("Unit owner", { exact: true }).waitFor();
 });

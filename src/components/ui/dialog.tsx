@@ -1,15 +1,18 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import type { FormAction } from "@/domain/results";
-import { ActionForm, SubmitButton } from "./action-form";
+import { ActionForm, isChanged, SubmitButton } from "./action-form";
 import { Button, type Look } from "./button";
-import { closeDialog, DialogBox } from "./dialog-box";
+import { closeDialog, DialogBox, LEFT } from "./dialog-box";
 
 type DialogProps = { label: ReactNode; look?: Look; className?: string; title: ReactNode; children: ReactNode };
 
-/** A button that opens a dialog. */
+/** Whether somebody closed the dialog by a slip while there was something in it that they had not sent. */
+const isInterrupted = ({ currentTarget: dialog }: SyntheticEvent<HTMLDialogElement>) => dialog.returnValue !== LEFT && [...dialog.querySelectorAll("form")].some((form) => isChanged(form));
+
+/** A button that opens a dialog. What was typed is still there after a slip. */
 export function Dialog({ label, look = "secondary", className, title, children }: DialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
@@ -21,12 +24,14 @@ export function Dialog({ label, look = "secondary", className, title, children }
         aria-haspopup="dialog"
         onClick={() => {
           setOpen(true);
-          dialog.current?.showModal();
+          if (!dialog.current) return;
+          dialog.current.returnValue = "";
+          dialog.current.showModal();
         }}
       >
         {label}
       </Button>
-      <DialogBox ref={dialog} title={title} onClose={() => setOpen(false)}>
+      <DialogBox ref={dialog} title={title} onClose={(event) => setOpen(isInterrupted(event))}>
         {open && children}
       </DialogBox>
     </>

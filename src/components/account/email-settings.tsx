@@ -77,6 +77,7 @@ function ChangeForm() {
     ["email", "currentPassword"],
     ({ email, currentPassword }) => authRequest("/send-new-email-link", { email: email.trim(), currentPassword, locale }),
     (element) => {
+      element.reset();
       element.closest("dialog")?.close();
       return sent();
     },
