@@ -73,3 +73,33 @@ test("a unit of another owner is taken back instead of archived, and its owner c
   await giving.getByRole("heading", { name: en.properties.others }).waitFor({ state: "hidden" });
   expect(await db.unit.count({ where: { buildingId: building.id, ownerId: owner.id } })).toBe(2);
 });
+
+test("the owner replaces a code while a tenant lives there, and an old page can't replace the new one", async () => {
+  const { owner, building, unit } = await home();
+  const shown = `${unit.joinCode.slice(0, 4)}-${unit.joinCode.slice(4)}`;
+  const page = await visit(owner, `/properties/${building.id}`);
+  const old = await visit(owner, `/properties/${building.id}`);
+  const row = (where: typeof page) => where.locator(`#unit-${unit.id}`);
+  const renew = async (where: typeof page) => {
+    await row(where).getByRole("button", { name: sentence("New code for unit 1") }).click();
+    await where.getByRole("dialog", { name: sentence("New code for unit 1?") }).getByRole("button", { name: en.properties.newCodeAction }).click();
+  };
+  await row(old).getByText(shown).waitFor();
+  await renew(page);
+  await page.getByText(en.success.codeRenewed).waitFor();
+  await row(page).getByText(shown).waitFor({ state: "hidden" });
+  const { joinCode } = await db.unit.findUniqueOrThrow({ where: { id: unit.id } });
+  const next = `${joinCode.slice(0, 4)}-${joinCode.slice(4)}`;
+  await row(page).getByText(next).waitFor();
+  await row(page).getByText(sentence("Tenant, since")).waitFor();
+
+  await renew(old);
+  await old.getByRole("dialog").getByText(en.errors.CODE_CHANGED).waitFor();
+  await old.getByRole("dialog").getByRole("button", { name: en.ui.back }).click();
+  await row(old).getByText(next).waitFor();
+
+  const guest = await visit(null, `/join/${unit.joinCode}`);
+  await guest.getByRole("heading", { level: 1, name: en.join.invalid }).waitFor();
+  await guest.goto(guest.url().replace(unit.joinCode, joinCode));
+  await guest.getByRole("heading", { level: 1, name: "Join unit 1 in Olive Tower" }).waitFor();
+});

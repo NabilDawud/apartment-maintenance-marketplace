@@ -7,7 +7,7 @@ import { requestDetails } from "@/server/queries/requests";
 import { askToJoin, decideMembership, decideOwnership, endTenancy, returnUnit, withdrawJoinRequest } from "@/server/services/memberships";
 import { cancelRequest, createRequest } from "@/server/services/requests";
 import { switchOff, switchOn } from "@/server/services/people";
-import { addUnits, archiveBuilding, archiveUnit, createBuilding, updateUnit } from "@/server/services/properties";
+import { addUnits, archiveBuilding, archiveUnit, createBuilding, renewCode, updateUnit } from "@/server/services/properties";
 import { home, joinUnit, person, refused, region, repair, told, trade } from "./world";
 
 const pending = (tenant: Viewer) => db.membershipRequest.findFirstOrThrow({ where: { tenantId: tenant.id, state: "PENDING" } });
@@ -112,6 +112,52 @@ describe("somebody whose account is switched off", () => {
     await switchOff(await person("SUPER_ADMIN"), tenant.id, "Fraud");
     await archiveUnit(owner, secondUnit.id);
     expect(await db.membershipRequest.count({ where: { unitId: secondUnit.id, state: "PENDING" } })).toBe(0);
+  });
+});
+
+describe("a new code for a unit", () => {
+  const codeOf = async (id: string) => (await db.unit.findUniqueOrThrow({ where: { id } })).joinCode;
+
+  test("ends the old one, and tenants and people who already asked stay", async () => {
+    const { owner, tenant, unit } = await home();
+    const [early, late] = [await person("TENANT"), await person("TENANT")];
+    await askToJoin(early, unit.joinCode);
+    await renewCode(owner, unit.id, unit.joinCode);
+    const code = await codeOf(unit.id);
+    expect(code).not.toBe(unit.joinCode);
+    await refused(askToJoin(late, unit.joinCode), "CODE_NOT_FOUND", "code");
+    await askToJoin(late, code);
+    expect((await joinRequests(owner)).incoming).toHaveLength(2);
+    expect((await tenantUnits(tenant)).tenancies).toHaveLength(1);
+    await decideMembership(owner, (await pending(early)).id, "APPROVED");
+    expect((await tenantUnits(early)).tenancies).toHaveLength(1);
+  });
+
+  test("only replaces the code on the screen, not a newer one", async () => {
+    const { owner, unit } = await home();
+    const results = await Promise.allSettled([renewCode(owner, unit.id, unit.joinCode), renewCode(owner, unit.id, unit.joinCode)]);
+    expect(results.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+    const code = await codeOf(unit.id);
+    await refused(renewCode(owner, unit.id, unit.joinCode), "CODE_CHANGED");
+    expect(await codeOf(unit.id)).toBe(code);
+  });
+
+  test("is only for the owner of the unit", async () => {
+    const { owner, tenant, secondUnit } = await home();
+    const landlord = await person("OWNER");
+    await refused(renewCode(landlord, secondUnit.id, secondUnit.joinCode), "NOT_FOUND");
+    await refused(renewCode(tenant, secondUnit.id, secondUnit.joinCode), "NOT_ALLOWED");
+    await askToJoin(landlord, secondUnit.joinCode);
+    await decideOwnership(owner, (await db.unitOwnershipRequest.findFirstOrThrow({ where: { applicantId: landlord.id } })).id, "APPROVED");
+    await refused(renewCode(owner, secondUnit.id, secondUnit.joinCode), "NOT_FOUND");
+    await renewCode(landlord, secondUnit.id, secondUnit.joinCode);
+    expect(await codeOf(secondUnit.id)).not.toBe(secondUnit.joinCode);
+  });
+
+  test("is not for an archived unit", async () => {
+    const { owner, secondUnit } = await home();
+    await archiveUnit(owner, secondUnit.id);
+    await refused(renewCode(owner, secondUnit.id, secondUnit.joinCode), "NOT_FOUND");
   });
 });
 

@@ -51,6 +51,11 @@ export const updateUnit = formAction(async (viewer, form) => {
   return "saved";
 });
 
+export const renewCode = formAction(async (viewer, form) => {
+  await properties.renewCode(viewer, form.id("unitId"), form.text("code", limits.code));
+  return "codeRenewed";
+});
+
 export const archiveUnit = formAction(async (viewer, form) => {
   await properties.archiveUnit(viewer, form.id("unitId"));
   return "unitArchived";
